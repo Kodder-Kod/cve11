@@ -1,0 +1,1802 @@
+"use client"
+
+import { ref, update, push, remove, set } from 'firebase/database';
+import { db } from "../../../config";
+import { MdEmail } from "react-icons/md"
+import { GiPadlock } from "react-icons/gi";
+import { GiDialPadlock } from "react-icons/gi";
+import { FaBoxOpen, FaBox, FaDollarSign, FaPhoneAlt, FaSearch, FaTag, FaTags } from "react-icons/fa";
+import { useEffect, useState } from "react";
+import { FaUser, FaTerminal, FaClock } from "react-icons/fa";
+import { useUserItems, useUserItemsTotal } from '@/app/componets/zustand/items';
+import { useUserCategories, useUserCategoriesTotal } from '@/app/componets/zustand/categories';
+import { useUserAccountName, useUserID } from '@/app/componets/zustand/profile';
+import { TbXboxX } from "react-icons/tb";
+import { TiTick } from "react-icons/ti";
+import itemsdata from "@/app/data/items";
+import categoriesdata from "@/app/data/categories";
+import { useUserTheme } from '@/app/componets/zustand/theme';
+import { CiBarcode } from "react-icons/ci";
+import { CgCommunity } from "react-icons/cg";
+import { FaBan, FaHashtag } from "react-icons/fa";
+
+
+const Inventory = () => {
+
+    // Zustand
+    const Id = useUserID((state) => state.userID)
+    const categories = useUserCategories((state) => state.userCategories)
+    const categoriesTotal = useUserCategoriesTotal((state) => state.userCategoriesTotal)
+    const items = useUserItems((state) => state.userItems)
+    const itemsTotal = useUserItemsTotal((state) => state.userItemsTotal)
+    const theme = useUserTheme((state) => state.userTheme)
+    const userAccountName = useUserAccountName((state) => state.userAccountName)
+
+
+
+    /// for input N/A or number in stock 
+    const [stockType, setStockType] = useState("number");
+
+    ///General variables
+    const [searchQuery, setSearchQuery] = useState("");
+    // Add this line at the top of your component function
+    const [activeCategory, setActiveCategory] = useState("All");
+
+    // Add this logic before the 'return' statement in your component function
+
+    // 1. Apply the search filter first (using your existing logic)
+    const searchableItems = items && items.filter((item) =>
+        item.Name.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+
+    // 2. Apply the category filter
+    const filteredItems = searchableItems
+        ? searchableItems.filter((item) =>
+            activeCategory === 'All' ? true : item.Category === activeCategory
+        )
+        : null;
+
+
+    /// Modals
+    // Add 
+    const [itemName, setItemName] = useState('')
+    const [itemPrice, setItemPrice] = useState('')
+    const [itemUnit, setItemUnit] = useState('')
+    const [itemCode, setItemCode] = useState('')
+    const [itemStock, setItemStock] = useState('')
+    const [ItemCategory, setItemCategory] = useState('')
+
+    const [catName, setCatName] = useState('')
+
+
+    const [itemModal, setItemModal] = useState(false)
+    const [catModal, setCatModal] = useState(false);
+
+    const itemModalFun = () => {
+        setItemName('')
+        setItemPrice('')
+        setItemStock('')
+        setItemCode('')
+        setItemUnit('')
+        setItemCategory('')
+        setItemModal(false)
+    }
+    const catModalFun = () => {
+        setCatName('')
+        setCatModal(false);
+    }
+
+    const itemModalFunBtn = () => setItemModal(true)
+    const catModalFunBtn = () => setCatModal(true);
+
+
+    /// Edit
+    const [itemModalEdit, setItemModalEdit] = useState(false)
+    const [catModalEdit, setCatModalEdit] = useState(false);
+
+    const itemModalFunEdit = () => {
+        setItemName('')
+        setItemPrice('')
+        setItemStock('')
+        setItemCode('')
+        setItemUnit('')
+        setItemCategory('')
+        setItemModalEdit(false)
+    }
+    const catModalFunEdit = () => {
+        setCatName('')
+        setCatModalEdit(false);
+    }
+
+    const itemModalFunBtnEdit = () => setItemModalEdit(true)
+    const catModalFunBtnEdit = () => setCatModalEdit(true);
+
+    //// Delete 
+    const [itemModalDelete, setItemModalDelete] = useState(false)
+    const [catModalDelete, setCatModalDelete] = useState(false);
+
+    const itemModalFunDelete = () => setItemModalDelete(false)
+    const catModalFunDelete = () => setCatModalDelete(false);
+
+    const itemModalFunBtnDelete = () => setItemModalDelete(true)
+    const catModalFunBtnDelete = () => setCatModalDelete(true);
+
+
+    ///// Category operations
+    const addCategory = () => {
+
+        if (Id) {
+
+            if (catName) {
+                try {
+                    const dbRef = ref(db, `web/pos/${Id}/categories/`);
+
+                    const newbranchRef = push(dbRef, {
+
+                        Name: catName,
+
+                    });
+                    const newCreditKey = newbranchRef.key;
+
+                    catModalFun()
+                    addCatsuccessFun()
+                }
+                catch {
+                    console.log('did not add category')
+                    catModalFunEdit()
+                    addCatFailFun()
+                }
+            }
+            else {
+                catModalFunEdit()
+                addCatFailBlankFun()
+            }
+
+        }
+
+    };
+
+
+    const [catDeleteID, setCatDeleteId] = useState()
+
+    const catDeletesetID = (id) => {
+
+        catModalFunBtnDelete()
+
+        setCatDeleteId(id)
+    }
+
+    const deleteCategory = () => {
+
+        if (Id) {
+
+            if (categoriesTotal == 1) {
+
+                remove(ref(db, `web/pos/${Id}/categories`)).then(() => {
+
+                    useUserCategories.setState({ userCategories: null });
+                    useUserCategoriesTotal.setState({ userCategoriesTotal: null });
+                    catModalFunDelete()
+                    deleteCatsuccessFun()
+
+                })
+                    .catch((error) => {
+                        catModalFunDelete()
+                        deleteCatFailFun()
+                    });
+
+            } else {
+                remove(ref(db, `web/pos/${Id}/categories/${catDeleteID}`)).then(() => {
+                    catModalFunDelete()
+                    deleteCatsuccessFun()
+                })
+                    .catch((error) => {
+                        catModalFunDelete()
+                        deleteCatFailFun()
+                    });
+            }
+        }
+    };
+
+    const [catEditID, setCatEditId] = useState()
+
+    const catEditsetID = (id, jina) => {
+
+        catModalFunBtnEdit()
+        setCatEditId(id)
+        setCatName(jina)
+    }
+
+    const editCategories = (id) => {
+
+        if (Id) {
+
+            if (catName) {
+
+                try {
+                    const dbRef = ref(db, `web/pos/${Id}/categories/${catEditID}`);
+                    const newbranchRef = update(dbRef, {
+
+                        Name: catName,
+
+                    });
+
+                    const newCreditKey = newbranchRef.key;
+
+                    catModalFunEdit()
+                    editCatsuccessFun()
+
+                }
+                catch {
+                    console.log('did not edit category')
+                    catModalFunEdit()
+                    editCatFailFun()
+                }
+            }
+            else {
+                catModalFunEdit()
+                addCatFailBlankFun()
+
+            }
+
+        }
+
+    };
+
+    ////// Handlers for item operations
+    const addItem = () => {
+
+        if (Id) {
+
+            if (itemName && ItemCategory) {
+                try {
+                    const dbRef = ref(db, `web/pos/${Id}/items/`);
+
+                    const newbranchRef = push(dbRef, {
+
+                        Name: itemName,
+                        Price: itemPrice,
+                        Stock: itemStock,
+                        Category: ItemCategory,
+                        Unit: itemUnit,
+                        Code: itemCode,
+
+                    });
+                    const newCreditKey = newbranchRef.key;
+
+                    itemModalFun()
+                    addItemsuccessFun()
+
+                }
+                catch {
+                    console.log("did not add item ")
+                    itemModalFun()
+                    addItemFailFun()
+                }
+            }
+            else {
+                itemModalFun()
+                addItemFailBlankFun()
+            }
+        }
+    };
+
+    const [itemdeleteID, setItemDeleteId] = useState()
+
+    const itemDeletesetID = (id) => {
+
+        itemModalFunBtnDelete()
+        setItemDeleteId(id)
+    }
+
+    const deleteItem = async () => {
+        if (!Id) return;
+
+        try {
+            // Save log first
+            const logRef = ref(db, `web/pos/${Id}/edit`);
+            const newLogRef = push(logRef);
+            await set(newLogRef, {
+                type: "delete",
+                itemId: itemdeleteID,
+                deletedBy: userAccountName,
+                timestamp: new Date().toISOString(),
+            });
+
+            // Now delete the item
+            if (itemsTotal === 1) {
+                await remove(ref(db, `web/pos/${Id}/items`));
+                useUserItems.setState({ userItems: null });
+                useUserItemsTotal.setState({ userItemsTotal: null });
+            } else {
+                await remove(ref(db, `web/pos/${Id}/items/${itemdeleteID}`));
+            }
+
+            itemModalFunDelete();
+            deleteItemsuccessFun();
+
+        } catch (error) {
+            console.log("did not delete item", error);
+            itemModalFunDelete();
+            deleteItemFailFun();
+        }
+    };
+
+    const [oldItem, setOldItem] = useState({});
+
+    const [itemEditID, setItemEditId] = useState()
+
+    const itemEditsetID = (id, jina, stock, price, category, unit, code) => {
+
+        itemModalFunBtnEdit();
+
+        setItemEditId(id);
+
+        // store old values CLEANLY
+        setOldItem({
+            Name: jina,
+            Price: price,
+            Stock: stock,
+            Category: category,
+            Unit: unit,
+            Code: code,
+        });
+
+        // store new values for editing
+        setItemName(jina);
+        setItemPrice(price);
+        setItemStock(stock);
+        setItemCode(code);
+        setItemUnit(unit);
+        setItemCategory(category);
+    };
+
+    const [changeDetails, setChangeDetails] = useState([]);
+
+
+    const getChangedDetails = () => {
+        let changes = [];
+
+        if (oldItem.Name !== itemName) {
+            changes.push(`Name changed from "${oldItem.Name}" → "${itemName}"`);
+        }
+
+        if (oldItem.Category !== ItemCategory) {
+            changes.push(`Category changed from "${oldItem.Category}" → "${ItemCategory}"`);
+        }
+
+        if (oldItem.Price !== itemPrice) {
+            const diff = itemPrice - oldItem.Price;
+            const diffText = diff > 0 ? `increased by ${diff}` : `decreased by ${Math.abs(diff)}`;
+            changes.push(`Price changed: ${oldItem.Price} → ${itemPrice} (${diffText})`);
+        }
+
+        if (oldItem.Stock !== itemStock) {
+            const diff = itemStock - oldItem.Stock;
+            const diffText = diff > 0 ? `increased by ${diff}` : `decreased by ${Math.abs(diff)}`;
+            changes.push(`Stock changed: ${oldItem.Stock} → ${itemStock} (${diffText})`);
+        }
+
+        return changes;
+    };
+
+
+    const editItem = async () => {
+        if (!Id) return;
+
+        try {
+            const dbRef = ref(db, `web/pos/${Id}/items/${itemEditID}`);
+            await update(dbRef, {
+                Name: itemName,
+                Price: itemPrice,
+                Stock: itemStock,
+                Unit: itemUnit,
+                Code: itemCode,
+                Category: ItemCategory,
+            });
+
+            // Get changes
+            const changes = getChangedDetails();
+            setChangeDetails(changes);
+
+            // Save log
+            const logRef = ref(db, `web/pos/${Id}/edit`);
+            const newLogRef = push(logRef); // generates unique key
+            await set(newLogRef, {
+                type: "edit",
+                itemId: itemEditID,
+                changes: changes,
+                editedBy: userAccountName,
+                timestamp: new Date().toISOString(),
+            });
+
+            itemModalFunEdit();
+            editItemsuccessFun();
+
+        } catch (error) {
+            console.log("did not edit item", error);
+            itemModalFunEdit();
+            editItemFailFun();
+        }
+    };
+
+
+    // Print the items table
+    const handlePrint = () => {
+        window.print();
+    };
+
+    // Download the currently visible items as CSV
+    const handleDownload = () => {
+        // 1. Filter Items
+        const visibleItems = sortedItems.filter(item =>
+            item.Name.toLowerCase().includes(searchQuery.toLowerCase())
+        );
+
+        if (visibleItems.length === 0) {
+            alert("No items to download");
+            return;
+        }
+
+        // 2. Prepare Data
+        // ***CHANGED: Using COMMA (,) as the universal delimiter for better compatibility***
+        const delimiter = ",";
+
+        // CSV headers
+        const headers = ["#", "Name", "Category", "Stock", "Price", "Unit", "Code"];
+
+        // Map rows with correct properties
+        const rows = visibleItems.map((item, index) => [
+            index + 1,
+            item.Name || "",
+            item.Category || "",
+            item.Stock || "",
+            item.Price || "",
+            item.Unit || "",
+            item.Code || ""
+        ]);
+
+        // Combine headers and rows, joining by the delimiter
+        const csvArray = [headers, ...rows];
+        const csvString = csvArray.map(e => e.join(delimiter)).join("\n");
+
+        // 3. Create a BLOB object for reliable download
+        // Include the Byte Order Mark (BOM) for correct UTF-8 display
+        const BOM = "\ufeff";
+        const blob = new Blob([BOM + csvString], { type: 'text/csv;charset=utf-8;' });
+
+        // Create an object URL from the Blob
+        const url = URL.createObjectURL(blob);
+
+        // 4. Trigger Download
+        const link = document.createElement("a");
+        link.setAttribute("href", url);
+        link.setAttribute("download", "items_inventory.csv");
+
+        // Trigger the download
+        document.body.appendChild(link);
+        link.click();
+
+        // Clean up: Release the object URL and remove the link
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    };
+
+
+
+    //// Auto Categories Modal
+    const [addCatModalsuccess, setAddCatsuccess] = useState(false);
+    const [addCatModalFail, setAddCatFail] = useState(false);
+    const [addCatModalFailBlank, setAddCatFailBlank] = useState(false);
+
+    const [editCatModalsuccess, setEditCatsuccess] = useState(false);
+    const [editCatModalFail, setEditCatFail] = useState(false);
+
+    const [deleteCatModalsuccess, setDeleteCatsuccess] = useState(false);
+    const [deleteCatModalFail, setDeleteCatFail] = useState(false);
+
+    const addCatsuccessFun = () => {
+        setAddCatsuccess(true);
+        setTimeout(() => setAddCatsuccess(false), 1500);
+    };
+
+    const addCatFailFun = () => {
+        setAddCatFail(true);
+        setTimeout(() => setAddCatFail(false), 1500);
+    };
+
+    const addCatFailBlankFun = () => {
+        setAddCatFailBlank(true);
+        setTimeout(() => setAddCatFailBlank(false), 1500);
+    };
+
+    const editCatsuccessFun = () => {
+        setEditCatsuccess(true);
+        setTimeout(() => setEditCatsuccess(false), 1500);
+    };
+
+    const editCatFailFun = () => {
+        setEditCatFail(true);
+        setTimeout(() => setEditCatFail(false), 1500);
+    };
+
+    const deleteCatsuccessFun = () => {
+        setDeleteCatsuccess(true);
+        setTimeout(() => setDeleteCatsuccess(false), 1500);
+    };
+
+    const deleteCatFailFun = () => {
+        setDeleteCatFail(true);
+        setTimeout(() => setDeleteCatFail(false), 1500);
+    };
+
+
+    //// Auto Items modals
+    const [addItemModalsuccess, setAddItemsuccess] = useState(false);
+    const [addItemModalFail, setAddItemFail] = useState(false);
+    const [addItemModalFailBlank, setAddItemFailBlank] = useState(false);
+
+    const [editItemModalsuccess, setEditItemsuccess] = useState(false);
+    const [editItemModalFail, setEditItemFail] = useState(false);
+
+    const [deleteItemModalsuccess, setDeleteItemsuccess] = useState(false);
+    const [deleteItemModalFail, setDeleteItemFail] = useState(false);
+
+
+    const addItemsuccessFun = () => {
+        setAddItemsuccess(true);
+        setTimeout(() => setAddItemsuccess(false), 1500);
+    };
+
+    const addItemFailFun = () => {
+        setAddItemFail(true);
+        setTimeout(() => setAddItemFail(false), 1500);
+    };
+
+    const addItemFailBlankFun = () => {
+        setAddItemFailBlank(true);
+        setTimeout(() => setAddItemFailBlank(false), 1500);
+    };
+
+    const editItemsuccessFun = () => {
+        setEditItemsuccess(true);
+        setTimeout(() => setEditItemsuccess(false), 1500);
+    };
+
+    const editItemFailFun = () => {
+        setEditItemFail(true);
+        setTimeout(() => setEditItemFail(false), 1500);
+    };
+
+    const deleteItemsuccessFun = () => {
+        setDeleteItemsuccess(true);
+        setTimeout(() => setDeleteItemsuccess(false), 1500);
+    };
+
+    const deleteItemFailFun = () => {
+        setDeleteItemFail(true);
+        setTimeout(() => setDeleteItemFail(false), 1500);
+    };
+
+    const [sortConfig, setSortConfig] = useState({ key: null, direction: "asc" });
+
+    const handleSort = (key) => {
+        let direction = "asc";
+        if (sortConfig.key === key && sortConfig.direction === "asc") {
+            direction = "desc";
+        }
+        setSortConfig({ key, direction });
+    };
+
+    const safeFilteredItems = Array.isArray(filteredItems)
+        ? filteredItems
+        : [];
+
+    const sortedItems = [...safeFilteredItems].sort((a, b) => {
+        if (!sortConfig.key) return 0;
+
+        const key = sortConfig.key;
+        let valueA = a[key];
+        let valueB = b[key];
+
+        const isNumeric =
+            !isNaN(parseFloat(valueA)) &&
+            !isNaN(parseFloat(valueB));
+
+        if (isNumeric) {
+            valueA = Number(valueA);
+            valueB = Number(valueB);
+        } else {
+            valueA = (valueA ?? "").toString().toLowerCase();
+            valueB = (valueB ?? "").toString().toLowerCase();
+        }
+
+        return sortConfig.direction === "asc"
+            ? valueA > valueB ? 1 : -1
+            : valueA < valueB ? 1 : -1;
+    });
+
+
+    return (
+        <div className={`min-h-screen flex flex-col 
+          ${theme === "Dark"
+                ? "text-white "
+                : "bg-gray-200 text-black rounded-lg"
+            }`} >
+
+            {/* Main Layout */}
+            <div className="flex flex-col lg:flex-row flex-grow rounded-xl">
+
+                {/* Categories Management */}
+                <aside className="w-full lg:w-1/4 p-4 sm:p-6 shadow-xl flex flex-col h-auto sm:h-auto lg:h-auto my-2 sm:my-0 rounded-xl">
+
+                    <div className="flex justify-between items-center mb-4">
+                        <h3 className="text-lg font-bold">Manage Categories</h3>
+                        <button
+                            className={`text-sm px-3 py-1 rounded ${theme === "Dark"
+                                ? "text-white bg-green-800 hover:bg-green-600"
+                                : "bg-green-600 text-white hover:bg-green-800"
+                                }`}
+                            onClick={catModalFunBtn}
+                        >
+                            + Add Category
+                        </button>
+                    </div>
+
+                    {/* Scrollable Categories Section */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-1 px-5 sm:px-10 pt-1 overflow-y-auto">
+                        {categories && categories.map((category, index) => (
+                            <div
+                                key={index}
+                                className={`shadow-lg text-center p-3 sm:p-4 rounded-xl sm:my-1 text-md 
+            ${theme === "Dark" ? "border border-blue-800" : "bg-white hover:bg-blue-200"}`}
+                            >
+                                <p className="font-semibold text-md">{category.Name}</p>
+                                <button
+                                    className={`py-1 px-2 mt-2 mx-2 rounded sm:text-xs text-xs ${theme === "Dark"
+                                        ? "text-white bg-blue-800 hover:bg-blue-600"
+                                        : "bg-blue-600 text-white hover:bg-blue-800"
+                                        }`}
+                                    onClick={() => catEditsetID(category.id, category.Name)}
+                                >
+                                    Edit
+                                </button>
+                                <button
+                                    className={`px-2 py-1 mx-2 mt-2 rounded text-xs  ${theme === "Dark"
+                                        ? "text-white bg-red-800 hover:bg-red-600"
+                                        : "bg-red-600 text-white hover:bg-red-800"
+                                        }`}
+                                    onClick={() => catDeletesetID(category.id)}
+                                >
+                                    Delete
+                                </button>
+                            </div>
+                        ))}
+
+                        {!categories &&
+                            <div className="flex flex-col items-center mt-20">
+                                <FaTags className={`text-4xl ${theme === "Dark" ? "text-white" : "text-black"}`} />
+                                <h1 className="text-lg mt-2">No Categories Added</h1>
+                            </div>
+                        }
+                    </div>
+                </aside>
+
+                {/* Items Management */}
+                <section className="w-full lg:w-3/4 sm:h-auto h-screen flex flex-col rounded-xl">
+
+                    {/* Top Bar: Title + Category Buttons */}
+                    {/* 1️⃣ Title */}
+                    <h3 className="text-lg font-bold m-5">
+                        Items Management
+                    </h3>
+                    {/* 2️⃣ Search + Action Buttons */}
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:mb-4 w-full">
+                        {/* Buttons */}
+                        <div className="flex w-full justify-evenly sm:justify-start">
+                            <button
+                                className={`text-sm px-4 sm:py-2 py-1 sm:mx-10 rounded-lg ${theme === "Dark"
+                                    ? "text-white bg-green-800 hover:bg-green-600"
+                                    : "bg-green-600 text-white hover:bg-green-800"}`}
+                                onClick={itemModalFunBtn}
+                            >
+                                + Add Item
+                            </button>
+                            <button
+                                className={`text-sm px-4 sm:py-2 py-1 rounded-lg ${theme === "Dark"
+                                    ? "text-white bg-blue-800 hover:bg-blue-600"
+                                    : "bg-blue-600 text-white hover:bg-blue-800"}`}
+                                onClick={handleDownload}
+                            >
+                                Download CSV
+                            </button>
+                        </div>
+
+                        {/* Search Bar */}
+                        <div className="flex flex-col w-full gap-2 px-2">
+
+                            {/* Mobile: Search + Sort Row */}
+                            <div className="flex flex-row w-full justify-evenly items-center gap-2">
+
+                                {/* Search Input */}
+                                <div className="flex flex-1 items-center gap-2">
+                                    <input
+                                        type="text"
+                                        placeholder="Search items..."
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                        className={`flex-1 md:flex-[0.7] p-2 rounded-xl mx-3 sm:mx-0 text-sm 
+              ${theme === "Dark"
+                                                ? "bg-gray-300 text-black hover:bg-gray-100"
+                                                : "bg-white shadow-lg hover:bg-gray-100"
+                                            }`}
+                                    />
+
+                                    <FaSearch className="text-lg cursor-pointer opacity-70 hover:opacity-100 sm:block hidden" />
+                                </div>
+
+                                {/* Sort Buttons */}
+                                <div className="flex flex-wrap gap-2 sm:hidden ">
+                                    {["Name", "Stock", "Price"].map((key) => (
+                                        <button
+                                            key={key}
+                                            className={`px-2 py-1 text-xs rounded-lg
+                  ${theme === "Dark"
+                                                    ? "text-white border border-blue-800 hover:bg-blue-600"
+                                                    : "bg-blue-600 text-white hover:bg-blue-400"
+                                                }`}
+                                            onClick={() => handleSort(key)}
+                                        >
+                                            {key}{" "}
+                                            {sortConfig.key === key
+                                                ? sortConfig.direction === "asc" ? "▲" : "▼"
+                                                : ""}
+                                        </button>
+                                    ))}
+                                </div>
+
+                            </div>
+
+
+                            {/* Desktop & Tablet (sm+) layout stays the same */}
+                        </div>
+
+
+                    </div>
+
+                    {/* 3️⃣ Categories Buttons */}
+                    <div className="flex flex-wrap justify-center items-center gap-2 m-3 sm:m-2">
+                        {categories && categories.map((category) => (
+                            <button
+                                key={category.id}
+                                className={`font-bold py-1 px-3 rounded-xl text-sm sm:text-md ${activeCategory === category.Name
+                                    ? 'bg-blue-600 text-white shadow-md'
+                                    : `${theme === "Dark" ? "bg-gray-700 text-white" : "bg-gray-200 text-gray-800 hover:bg-gray-300"}`
+                                    }`}
+                                onClick={() => setActiveCategory(category.Name)}
+                            >
+                                {category.Name}
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* Scrollable Items Table */}
+                    <div className="flex-1 overflow-x-auto sm:overflow-x-visible overflow-y-auto">
+                        {/* Desktop Table (unchanged) */}
+                        <table className="min-w-full table-auto shadow-lg rounded hidden sm:table">
+                            <thead className={`${theme === "Dark" ? "bg-blue-800" : "bg-blue-600 text-white"}`}>
+                                <tr>
+                                    {[{ label: "#", key: null, sortable: false },
+                                    { label: "Name", key: "Name", sortable: true },
+                                    { label: "Category", key: "Category", sortable: true },
+                                    { label: "Stock", key: "Stock", sortable: true },
+                                    { label: "Price", key: "Price", sortable: true },
+                                    { label: "Actions", key: null, sortable: false }
+                                    ].map((col, idx) => (
+                                        <th
+                                            key={idx}
+                                            onClick={col.sortable ? () => handleSort(col.key) : undefined}
+                                            className={`border px-4 py-1 text-md ${col.sortable ? "cursor-pointer select-none" : ""} ${theme === "Dark" ? "border-blue-800" : "border-gray-300"}`}
+                                        >
+                                            {col.label}
+                                            {col.sortable && sortConfig.key === col.key && (
+                                                <span className="ml-1">{sortConfig.direction === "asc" ? "↑" : "↓"}</span>
+                                            )}
+                                        </th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {sortedItems &&
+                                    sortedItems
+                                        .filter((item) =>
+                                            item.Name.toLowerCase().includes(searchQuery.toLowerCase())
+                                        )
+                                        .map((item, index) => (
+                                            <tr key={item.id} className={`text-sm ${theme === "Dark" ? "hover:bg-blue-100 hover:text-black" : "bg-white border border-gray-300 hover:bg-blue-100"}`}>
+                                                <td className={`px-4 text-center py-2 ${theme === "Dark" ? "border-blue-800" : "border-gray-300 border"}`}>{index + 1}</td>
+                                                <td className={`px-4 text-center py-2 ${theme === "Dark" ? "border-blue-800" : "border-gray-300 border"}`}>{item.Name}</td>
+                                                <td className={`px-4 text-center py-2 ${theme === "Dark" ? "border-blue-800" : "border-gray-300 border"}`}>{item.Category}</td>
+                                                <td className={`px-4 text-center py-2 ${theme === "Dark" ? "border-blue-800" : "border-gray-300 border"}`}>{item.Stock}</td>
+                                                <td className={`px-4 text-center py-2 ${theme === "Dark" ? "border-blue-800" : "border-gray-300 border"}`}>{item.Price}</td>
+                                                <td className={`px-4 py-2 text-center ${theme === "Dark" ? "border-blue-800" : "border-gray-300 border"}`}>
+                                                    <button
+                                                        className={`py-1 px-3 mx-2 rounded ${theme === "Dark" ? "text-white bg-blue-800 hover:bg-blue-600" : "bg-blue-600 text-white hover:bg-blue-800"}`}
+                                                        onClick={() => itemEditsetID(item.id, item.Name, item.Stock, item.Price, item.Category, item.Unit, item.Code)}
+                                                    >
+                                                        Edit
+                                                    </button>
+                                                    <button
+                                                        className={`py-1 px-3 rounded sm:my-0 my-3 ${theme === "Dark" ? "text-white bg-red-800 hover:bg-red-600" : "bg-red-600 text-white hover:bg-red-800"}`}
+                                                        onClick={() => itemDeletesetID(item.id)}
+                                                    >
+                                                        Delete
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                            </tbody>
+                        </table>
+
+                        {/* Mobile Card Layout (new design) */}
+                        <div className="sm:hidden flex flex-col gap-4">
+                            {sortedItems &&
+                                sortedItems
+                                    .filter((item) =>
+                                        item.Name.toLowerCase().includes(searchQuery.toLowerCase())
+                                    )
+                                    .map((item, index) => (
+                                        <div
+                                            key={item.id}
+                                            className={`mx-2 rounded-xl p-4 border shadow-sm
+            ${theme === "Dark"
+                                                    ? "bg-blue-900 border-blue-700 text-white"
+                                                    : "bg-white border-gray-300 text-black"
+                                                }
+          `}
+                                        >
+                                            {/* Header */}
+                                            <div className="flex justify-between items-center mb-3">
+                                                <span className="font-semibold text-base truncate">
+                                                    {item.Name}
+                                                </span>
+                                                <span className="text-xs font-semibold opacity-70">
+                                                    #{index + 1}
+                                                </span>
+                                            </div>
+
+                                            {/* Meta + Actions */}
+                                            <div className="grid grid-cols-4 gap-3 text-xs items-end">
+                                                {/* Category */}
+                                                <div className="flex flex-col">
+                                                    <span className="opacity-60">Category</span>
+                                                    <span className="text-sm font-semibold truncate">
+                                                        {item.Category}
+                                                    </span>
+                                                </div>
+
+                                                {/* Stock */}
+                                                <div className="flex flex-col">
+                                                    <span className="opacity-60">Stock</span>
+                                                    <span className="text-sm font-semibold">
+                                                        {item.Stock}
+                                                    </span>
+                                                </div>
+
+                                                {/* Price */}
+                                                <div className="flex flex-col">
+                                                    <span className="opacity-60">Price</span>
+                                                    <span className="text-sm font-bold">
+                                                        {item.Price}
+                                                    </span>
+                                                </div>
+
+                                                {/* Actions */}
+                                                <div className="flex gap-2 justify-end">
+                                                    <button
+                                                        className={`px-2.5 py-1 text-sm rounded-md shadow-sm
+                  ${theme === "Dark"
+                                                                ? "bg-blue-800 hover:bg-blue-600 text-white"
+                                                                : "bg-blue-600 hover:bg-blue-800 text-white"
+                                                            }
+                `}
+                                                        onClick={() =>
+                                                            itemEditsetID(
+                                                                item.id,
+                                                                item.Name,
+                                                                item.Stock,
+                                                                item.Price,
+                                                                item.Category,
+                                                                item.Unit,
+                                                                item.Code
+                                                            )
+                                                        }
+                                                    >
+                                                        Edit
+                                                    </button>
+
+                                                    <button
+                                                        className={`px-2.5 py-1 text-sm rounded-md shadow-sm
+                  ${theme === "Dark"
+                                                                ? "bg-red-800 hover:bg-red-600 text-white"
+                                                                : "bg-red-600 hover:bg-red-800 text-white"
+                                                            }
+                `}
+                                                        onClick={() => itemDeletesetID(item.id)}
+                                                    >
+                                                        Delete
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                        </div>
+
+
+
+                        {!filteredItems && (
+                            <div className="flex flex-col items-center mt-20">
+                                <FaBoxOpen className={`text-4xl ${theme === "Dark" ? "text-white" : "text-black"}`} />
+                                <h1 className="text-xl mt-2">No Items Added</h1>
+                            </div>
+                        )}
+                    </div>
+                </section>
+            </div>
+
+
+            {/* Items add modal */}
+
+            {itemModal && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80 z-50">
+                    <div
+                        className={`p-6 rounded-xl shadow-lg w-96
+                ${theme === "Dark" ? "bg-[#171941]" : "bg-white"}
+            `}
+                    >
+                        <h2 className="text-lg font-bold mb-5 text-center">
+                            Add Item
+                        </h2>
+
+                        <div className="space-y-2">
+
+                            {/* ITEM NAME */}
+                            <div className="">
+                                <label className="text-sm font-medium text-gray-600">
+                                    Item Name
+                                </label>
+                                <div className="relative">
+                                    <input
+                                        type="text"
+                                        placeholder="Enter item name"
+                                        className="w-full p-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-[#303133] pl-12 shadow-md"
+                                        style={{ color: "#000000" }}
+                                        value={itemName}
+                                        onChange={(e) => setItemName(e.target.value)}
+                                    />
+                                    <FaTags className="absolute left-3 top-1/2 transform -translate-y-1/2 text-black text-lg" />
+                                </div>
+                            </div>
+
+                            {/* CATEGORY */}
+                            <div className="">
+                                <label className="text-sm font-medium text-gray-600">
+                                    Category
+                                </label>
+
+                                <select
+                                    className="w-full p-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-[#303133] shadow-md text-black"
+                                    value={ItemCategory}
+                                    onChange={(e) => setItemCategory(e.target.value)}
+                                >
+                                    <option value="" disabled>
+                                        -- Select Category --
+                                    </option>
+                                    <option value="None">
+                                        None
+                                    </option>
+
+                                    {categories?.map((category) => (
+                                        <option key={category.id} value={category.Name}>
+                                            {category.Name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            {/* PRICE */}
+                            <div className="">
+                                <label className="text-sm font-medium text-gray-600">
+                                    Price
+                                </label>
+
+                                <div className="relative">
+                                    <input
+                                        type="number"
+                                        placeholder="Enter price"
+                                        className="w-full p-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-[#303133] pl-12 shadow-md"
+                                        style={{ color: "#000000" }}
+                                        value={itemPrice}
+                                        onChange={(e) => setItemPrice(e.target.value)}
+                                    />
+                                    <FaDollarSign className="absolute left-3 top-1/2 transform -translate-y-1/2 text-black text-lg" />
+                                </div>
+                            </div>
+
+                            {/* STOCK */}
+                            <div className="">
+                                <label className="text-sm font-semibold text-gray-700">
+                                    Stock Information
+                                </label>
+
+                                <div className="grid grid-cols-4 gap-3">
+
+                                    {/* STOCK TYPE */}
+                                    <div className="col-span-1 space-y-1">
+                                        <label className="text-xs font-medium text-gray-500">
+                                            Type
+                                        </label>
+
+                                        <div className="relative">
+                                            {/* Dynamic Icon */}
+                                            <div className="absolute left-3 top-1/2 transform -translate-y-1/2 text-black text-sm">
+                                                {stockType === "na" ? <FaBan /> : <FaHashtag />}
+                                            </div>
+
+                                            <select
+                                                className="w-full p-3 border border-gray-300 rounded
+                       focus:outline-none focus:ring-2 focus:ring-[#303133]
+                       pl-9 shadow-md"
+                                                value={stockType}
+                                                onChange={(e) => {
+                                                    const value = e.target.value;
+                                                    setStockType(value);
+                                                    setItemStock(value === "na" ? "N/A" : "");
+                                                }}
+                                            >
+                                                <option value="number">Number</option>
+                                                <option value="na">N/A</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+
+                                    {/* STOCK VALUE */}
+                                    <div className="col-span-3">
+                                        <label className="text-xs font-medium text-gray-500">
+                                            Stock
+                                        </label>
+
+                                        <div className="relative">
+                                            <input
+                                                type="number"
+                                                disabled={stockType === "na"}
+                                                placeholder={stockType === "na" ? "N/A" : "Enter stock"}
+                                                className={`w-full p-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-[#303133] pl-10 shadow-md
+                                        ${stockType === "na"
+                                                        ? "bg-gray-100 cursor-not-allowed"
+                                                        : ""
+                                                    }
+                                    `}
+                                                style={{ color: "#000000" }}
+                                                value={stockType === "na" ? "" : itemStock}
+                                                onChange={(e) => setItemStock(e.target.value)}
+                                            />
+
+                                            <FaBoxOpen className="absolute left-3 top-1/2 transform -translate-y-1/2 text-black text-base" />
+                                        </div>
+                                    </div>
+
+                                </div>
+
+
+                            </div>
+
+                        </div>
+
+                        {/* ACTION BUTTONS */}
+                        <div className="flex justify-evenly mt-6">
+                            <button
+                                className={`px-5 py-2 rounded text-white font-medium
+                        ${theme === "Dark"
+                                        ? "bg-green-800 hover:bg-green-600"
+                                        : "bg-green-600 hover:bg-green-800"
+                                    }
+                    `}
+                                onClick={addItem}
+                            >
+                                Add
+                            </button>
+
+                            <button
+                                className={`px-5 py-2 rounded text-white font-medium
+                        ${theme === "Dark"
+                                        ? "bg-red-800 hover:bg-red-600"
+                                        : "bg-red-600 hover:bg-red-800"
+                                    }
+                    `}
+                                onClick={itemModalFun}
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+
+            {/* Items edit  */}
+            {itemModalEdit && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80 z-50">
+                    <div
+                        className={`p-6 rounded-xl shadow-lg w-96
+                ${theme === "Dark" ? "bg-[#171941]" : "bg-white"}
+            `}
+                    >
+                        <h2 className="text-lg font-bold mb-5 text-center">
+                            Edit Item
+                        </h2>
+
+                        <div className="space-y-2">
+
+                            {/* ITEM NAME */}
+                            <div>
+                                <label className="text-sm font-medium text-gray-600">
+                                    Item Name
+                                </label>
+
+                                <div className="relative">
+                                    <input
+                                        type="text"
+                                        placeholder="Enter item name"
+                                        className="w-full p-3 border border-gray-300 rounded
+                            focus:outline-none focus:ring-2 focus:ring-[#303133]
+                            pl-12 shadow-md"
+                                        style={{ color: "#000000" }}
+                                        value={itemName}
+                                        onChange={(e) => setItemName(e.target.value)}
+                                    />
+                                    <FaTags className="absolute left-3 top-1/2 -translate-y-1/2 text-black text-lg" />
+                                </div>
+                            </div>
+
+                            {/* CATEGORY */}
+                            <div>
+                                <label className="text-sm font-medium text-gray-600">
+                                    Category
+                                </label>
+
+                                <select
+                                    className="w-full p-3 border border-gray-300 rounded
+                        focus:outline-none focus:ring-2 focus:ring-[#303133]
+                        shadow-md text-black"
+                                    value={ItemCategory}
+                                    onChange={(e) => setItemCategory(e.target.value)}
+                                >
+                                    <option value="" disabled>
+                                        -- Select Category --
+                                    </option>
+                                    <option value="None">
+                                        None
+                                    </option>
+
+                                    {categories?.map((category) => (
+                                        <option key={category.id} value={category.Name}>
+                                            {category.Name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            {/* PRICE */}
+                            <div>
+                                <label className="text-sm font-medium text-gray-600">
+                                    Price
+                                </label>
+
+                                <div className="relative">
+                                    <input
+                                        type="number"
+                                        placeholder="Enter price"
+                                        className="w-full p-3 border border-gray-300 rounded
+                            focus:outline-none focus:ring-2 focus:ring-[#303133]
+                            pl-12 shadow-md"
+                                        style={{ color: "#000000" }}
+                                        value={itemPrice}
+                                        onChange={(e) => setItemPrice(e.target.value)}
+                                    />
+                                    <FaDollarSign className="absolute left-3 top-1/2 -translate-y-1/2 text-black text-lg" />
+                                </div>
+                            </div>
+
+                            {/* STOCK */}
+                            <div>
+                                <label className="text-sm font-semibold text-gray-700">
+                                    Stock Information
+                                </label>
+
+                                <div className="grid grid-cols-4 gap-3">
+
+                                    {/* STOCK TYPE */}
+                                    <div className="col-span-1 space-y-1">
+                                        <label className="text-xs font-medium text-gray-500">
+                                            Type
+                                        </label>
+
+                                        <div className="relative">
+                                            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-black text-sm">
+                                                {stockType === "na" ? <FaBan /> : <FaHashtag />}
+                                            </div>
+
+                                            <select
+                                                className="w-full p-3 border border-gray-300 rounded
+                                    focus:outline-none focus:ring-2 focus:ring-[#303133]
+                                    pl-9 shadow-md"
+                                                value={stockType}
+                                                onChange={(e) => {
+                                                    const value = e.target.value;
+                                                    setStockType(value);
+                                                    setItemStock(value === "na" ? "N/A" : "");
+                                                }}
+                                            >
+                                                <option value="number">Number</option>
+                                                <option value="na">N/A</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    {/* STOCK VALUE */}
+                                    <div className="col-span-3">
+                                        <label className="text-xs font-medium text-gray-500">
+                                            Stock
+                                        </label>
+
+                                        <div className="relative">
+                                            <input
+                                                type="number"
+                                                disabled={stockType === "na"}
+                                                placeholder={stockType === "na" ? "N/A" : "Enter stock"}
+                                                className={`w-full p-3 border border-gray-300 rounded
+                                    focus:outline-none focus:ring-2 focus:ring-[#303133]
+                                    pl-10 shadow-md
+                                    ${stockType === "na"
+                                                        ? "bg-gray-100 cursor-not-allowed"
+                                                        : ""
+                                                    }`}
+                                                style={{ color: "#000000" }}
+                                                value={stockType === "na" ? "" : itemStock}
+                                                onChange={(e) => setItemStock(e.target.value)}
+                                            />
+
+                                            <FaBoxOpen className="absolute left-3 top-1/2 -translate-y-1/2 text-black text-base" />
+                                        </div>
+                                    </div>
+
+                                </div>
+                            </div>
+
+                        </div>
+
+                        {/* ACTION BUTTONS */}
+                        <div className="flex justify-evenly mt-6">
+                            <button
+                                className={`px-5 py-2 rounded text-white font-medium
+                        ${theme === "Dark"
+                                        ? "bg-green-800 hover:bg-green-600"
+                                        : "bg-green-600 hover:bg-green-800"
+                                    }`}
+                                onClick={editItem}
+                            >
+                                Save
+                            </button>
+
+                            <button
+                                className={`px-5 py-2 rounded text-white font-medium
+                        ${theme === "Dark"
+                                        ? "bg-red-800 hover:bg-red-600"
+                                        : "bg-red-600 hover:bg-red-800"
+                                    }`}
+                                onClick={itemModalFunEdit}
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Items delete*/}
+            {itemModalDelete && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={` p-6 rounded-xl shadow w-96 
+                        ${theme === "Dark"
+                            ? " bg-[#171941] "
+                            : " bg-white "
+                        }`
+                    }>
+                        <h2 className="text-lg font-bold mb-4 text-center">Delete Item</h2>
+
+                        <div className="mt-4 font-semibold text-md">
+                            Are you sure you want to delete this item?
+                        </div>
+
+                        <div className=" flex flex-row justify-evenly">
+                            <button
+                                className={` text-white px-4 py-2 rounded  mt-4 
+                                
+                              ${theme === "Dark"
+                                        ? "bg-green-800  hover:bg-green-600"
+                                        : "bg-green-600  hover:bg-green-800 "
+                                    }`}
+                                onClick={deleteItem}
+                            >
+                                Ok
+                            </button>
+                            <button
+                                className={` text-white px-4 py-2 rounded mt-4
+                                  ${theme === "Dark"
+                                        ? "bg-red-800  hover:bg-red-600"
+                                        : "bg-red-600  hover:bg-red-800 "
+                                    }`}
+                                onClick={itemModalFunDelete}
+                            >
+                                Cancel
+                            </button>
+                        </div>
+
+                    </div>
+                </div>
+            )}
+
+            {/*Categories modal */}
+            {catModal && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80 z-50">
+                    <div
+                        className={`p-6 rounded-xl shadow-lg w-96
+                ${theme === "Dark" ? "bg-[#171941]" : "bg-white"}
+            `}
+                    >
+                        <h2 className="text-lg font-bold mb-5 text-center">
+                            Add Category
+                        </h2>
+
+                        <div className="space-y-2">
+
+                            {/* CATEGORY NAME */}
+                            <div>
+                                <label className="text-sm font-medium text-gray-600">
+                                    Category Name
+                                </label>
+
+                                <div className="relative">
+                                    <input
+                                        type="text"
+                                        placeholder="Enter category name"
+                                        className="w-full p-3 border border-gray-300 rounded
+                            focus:outline-none focus:ring-2 focus:ring-[#303133]
+                            pl-12 shadow-md"
+                                        style={{ color: "#000000" }}
+                                        value={catName}
+                                        onChange={(e) => setCatName(e.target.value)}
+                                    />
+                                    <FaTags className="absolute left-3 top-1/2 -translate-y-1/2 text-black text-lg" />
+                                </div>
+                            </div>
+
+                        </div>
+
+                        {/* ACTION BUTTONS */}
+                        <div className="flex justify-evenly mt-6">
+                            <button
+                                className={`px-5 py-2 rounded text-white font-medium
+                        ${theme === "Dark"
+                                        ? "bg-green-800 hover:bg-green-600"
+                                        : "bg-green-600 hover:bg-green-800"
+                                    }`}
+                                onClick={addCategory}
+                            >
+                                Add
+                            </button>
+
+                            <button
+                                className={`px-5 py-2 rounded text-white font-medium
+                        ${theme === "Dark"
+                                        ? "bg-red-800 hover:bg-red-600"
+                                        : "bg-red-600 hover:bg-red-800"
+                                    }`}
+                                onClick={catModalFun}
+                            >
+                                Close
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {/*Categories edit */}
+            {catModalEdit && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80 z-50">
+                    <div
+                        className={`p-6 rounded-xl shadow-lg w-96
+                ${theme === "Dark" ? "bg-[#171941]" : "bg-white"}
+            `}
+                    >
+                        <h2 className="text-lg font-bold mb-5 text-center">
+                            Edit Category
+                        </h2>
+
+                        <div className="space-y-2">
+
+                            {/* CATEGORY NAME */}
+                            <div>
+                                <label className="text-sm font-medium text-gray-600">
+                                    Category Name
+                                </label>
+
+                                <div className="relative">
+                                    <input
+                                        type="text"
+                                        placeholder="Enter category name"
+                                        className="w-full p-3 border border-gray-300 rounded
+                            focus:outline-none focus:ring-2 focus:ring-[#303133]
+                            pl-12 shadow-md"
+                                        style={{ color: "#000000" }}
+                                        value={catName}
+                                        onChange={(e) => setCatName(e.target.value)}
+                                    />
+                                    <FaTags className="absolute left-3 top-1/2 -translate-y-1/2 text-black text-lg" />
+                                </div>
+                            </div>
+
+                        </div>
+
+                        {/* ACTION BUTTONS */}
+                        <div className="flex justify-evenly mt-6">
+                            <button
+                                className={`px-5 py-2 rounded text-white font-medium
+                        ${theme === "Dark"
+                                        ? "bg-green-800 hover:bg-green-600"
+                                        : "bg-green-600 hover:bg-green-800"
+                                    }`}
+                                onClick={editCategories}
+                            >
+                                Save
+                            </button>
+
+                            <button
+                                className={`px-5 py-2 rounded text-white font-medium
+                        ${theme === "Dark"
+                                        ? "bg-red-800 hover:bg-red-600"
+                                        : "bg-red-600 hover:bg-red-800"
+                                    }`}
+                                onClick={catModalFunEdit}
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {/*Categories delete */}
+            {catModalDelete && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={` p-6 rounded-xl shadow w-96 
+                        ${theme === "Dark"
+                            ? " bg-[#171941] "
+                            : " bg-white "
+                        }`
+                    }>
+                        <h2 className="text-lg font-bold mb-4 text-center">Delete Category </h2>
+
+                        <div className="mt-4 font-semibold text-md">
+                            Are you sure you want to delete this category?
+                        </div>
+                        <div className=" flex flex-row justify-evenly">
+                            <button
+                                className={` text-white px-4 py-2 rounded  mt-4 
+                                
+                              ${theme === "Dark"
+                                        ? "bg-green-800  hover:bg-green-600"
+                                        : "bg-green-600  hover:bg-green-800 "
+                                    }`}
+                                onClick={deleteCategory}
+                            >
+                                OK
+                            </button>
+                            <button
+                                className={` text-white px-4 py-2 rounded mt-4
+                                  ${theme === "Dark"
+                                        ? "bg-red-800  hover:bg-red-600"
+                                        : "bg-red-600  hover:bg-red-800 "
+                                    }`}
+                                onClick={catModalFunDelete}
+                            >
+                                Close
+                            </button>
+                        </div>
+
+                    </div>
+                </div>
+            )}
+
+            {/* Auto-Close Modals */}
+            {addCatModalsuccess && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={` p-6 rounded-xl 
+                    
+                     ${theme === "Dark"
+                            ? " bg-[#171941] "
+                            : " bg-white shadow-lg "
+                        }`}>
+                        <div className='flex justify-center'>
+
+                            <TiTick className='text-green-600 text-4xl  ' />
+                            <h2 className="text-lg font-bold mb-4">Success</h2>
+                        </div>
+                        <p>The Category was Added</p>
+                    </div>
+                </div>
+            )}
+
+            {addCatModalFail && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={` p-6 rounded-xl 
+                    
+                     ${theme === "Dark"
+                            ? " bg-[#171941] "
+                            : " bg-white shadow-lg "
+                        }`}>
+                        <div className='flex justify-center'>
+                            <TbXboxX className='text-red-600 text-3xl   ' />
+                            <h2 className="text-lg font-bold mb-4 mx-1">Failed</h2>
+                        </div>
+                        <p>The Category was not Added</p>
+                    </div>
+                </div>
+            )}
+
+
+            {addCatModalFailBlank && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={` p-6 rounded-xl 
+                    
+                     ${theme === "Dark"
+                            ? " bg-[#171941] "
+                            : " bg-white shadow-lg "
+                        }`}
+                    >
+                        <div className='flex justify-center'>
+                            <TbXboxX className='text-red-600 text-3xl   ' />
+                            <h2 className="text-lg font-bold mb-4 mx-1">Failed</h2>
+                        </div>
+                        <p>Fill all Fields</p>
+                    </div>
+                </div>
+            )}
+
+
+            {editCatModalsuccess && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={` p-6 rounded-xl 
+                    
+                     ${theme === "Dark"
+                            ? " bg-[#171941] "
+                            : " bg-white shadow-lg "
+                        }`}>
+                        <div className='flex justify-center'>
+                            <FaDollarSign className='text-green-600 text-4xl ' />
+                            <div className='flex justify-center'>
+
+                                <TiTick className='text-green-600 text-4xl  ' />
+                                <h2 className="text-lg font-bold mb-4">Success</h2>
+                            </div>
+                        </div>
+                        <p>The Category was Edited</p>
+                    </div>
+                </div>
+            )}
+
+            {editCatModalFail && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={` p-6 rounded-xl 
+                    
+                     ${theme === "Dark"
+                            ? " bg-[#171941] "
+                            : " bg-white shadow-lg "
+                        }`}>
+                        <div className='flex justify-center'>
+                            <TbXboxX className='text-red-600 text-3xl   ' />
+                            <h2 className="text-lg font-bold mb-4 mx-1">Failed</h2>
+                        </div>
+                        <p>The Category was not Edited</p>
+                    </div>
+                </div>
+            )}
+
+            {deleteCatModalsuccess && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={` p-6 rounded-xl 
+                    
+                     ${theme === "Dark"
+                            ? " bg-[#171941] "
+                            : " bg-white shadow-lg "
+                        }`}>
+                        <div className='flex justify-center'>
+                            <TiTick className='text-green-600 text-4xl  ' />
+                            <h2 className="text-lg font-bold mb-4">Deleted</h2>
+                        </div>
+                        <p>The Category was Deleted</p>
+                    </div>
+                </div>
+            )}
+
+            {deleteCatModalFail && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={` p-6 rounded-xl 
+                    
+                     ${theme === "Dark"
+                            ? " bg-[#171941] "
+                            : " bg-white shadow-lg "
+                        }`}>
+                        <div className='flex justify-center'>
+                            <TbXboxX className='text-red-600 text-3xl   ' />
+                            <h2 className="text-lg font-bold mb-4 mx-1">Failed</h2>
+                        </div>
+                        <p>The Category was not Deleted</p>
+                    </div>
+                </div>
+            )}
+
+
+            {/**items auto modal */}
+            {addItemModalsuccess && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={` p-6 rounded-xl 
+                    
+                     ${theme === "Dark"
+                            ? " bg-[#171941] "
+                            : " bg-white shadow-lg "
+                        }`}>
+                        <div className='flex justify-center'>
+
+                            <TiTick className='text-green-600 text-4xl  ' />
+                            <h2 className="text-lg font-bold mb-4">Success</h2>
+                        </div>
+
+                        <p>The Items was Added</p>
+                    </div>
+                </div>
+            )}
+
+            {addItemModalFail && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={` p-6 rounded-xl 
+                    
+                     ${theme === "Dark"
+                            ? " bg-[#171941] "
+                            : " bg-white shadow-lg "
+                        }`} >
+                        <div className='flex justify-center'>
+                            <TbXboxX className='text-red-600 text-3xl   ' />
+                            <h2 className="text-lg font-bold mb-4 mx-1">Failed</h2>
+                        </div>
+                        <p>The Item was not Added</p>
+                    </div>
+                </div>
+            )}
+
+            {addItemModalFailBlank && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={` p-6 rounded-xl 
+                    
+                     ${theme === "Dark"
+                            ? " bg-[#171941] "
+                            : " bg-white shadow-lg "
+                        }`}>
+                        <div className='flex justify-center'>
+                            <TbXboxX className='text-red-600 text-3xl   ' />
+                            <h2 className="text-lg font-bold mb-4 mx-1">Failed</h2>
+                        </div>
+                        <p>Fill all Fields</p>
+                    </div>
+                </div>
+            )}
+
+            {editItemModalsuccess && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={`
+            p-6 rounded-xl w-[90%] max-w-md transition-all
+            ${theme === "Dark"
+                            ? "bg-[#171941] text-white"
+                            : "bg-white text-black shadow-2xl"
+                        }
+        `}>
+
+                        {/* Header */}
+                        <div className="flex justify-center items-center gap-2 mb-3">
+                            <TiTick className="text-green-500 text-4xl" />
+                            <h2 className="text-xl font-bold">Updated Successfully</h2>
+                        </div>
+
+                        <p className="font-semibold text-center mb-3">
+                            Changes made:
+                        </p>
+
+                        {/* Details list */}
+                        <ul className="mt-2 space-y-2">
+                            {changeDetails.map((c, i) => (
+                                <li
+                                    key={i}
+                                    className={`
+                            p-3 rounded-lg flex gap-2 items-start border
+                            ${theme === "Dark"
+                                            ? "bg-[#1f2250] border-[#2a2d6a]"
+                                            : "bg-gray-100 border-gray-300"
+                                        }
+                        `}
+                                >
+                                    <span className="text-green-400 font-bold mt-1">•</span>
+                                    <span className="text-sm leading-5">{c}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                </div>
+            )}
+
+
+
+            {editItemModalFail && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={` p-6 rounded-xl 
+                    
+                     ${theme === "Dark"
+                            ? " bg-[#171941] "
+                            : " bg-white shadow-lg "
+                        }`}>
+                        <div className='flex justify-center'>
+                            <TbXboxX className='text-red-600 text-3xl   ' />
+                            <h2 className="text-lg font-bold mb-4 mx-1">Failed</h2>
+                        </div>
+                        <p>The Item was not Edited</p>
+                    </div>
+                </div>
+            )}
+
+            {deleteItemModalsuccess && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={` p-6 rounded-xl 
+                    
+                     ${theme === "Dark"
+                            ? " bg-[#171941] "
+                            : " bg-white shadow-lg "
+                        }`}>
+                        <div className='flex justify-center'>
+                            <TiTick className='text-green-600 text-4xl  ' />
+                            <h2 className="text-lg font-bold mb-4">Deleted</h2>
+                        </div>
+                        <p>The Item was Deleted</p>
+                    </div>
+                </div>
+            )}
+
+            {deleteItemModalFail && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={` p-6 rounded-xl 
+                    
+                     ${theme === "Dark"
+                            ? " bg-[#171941] "
+                            : " bg-white shadow-lg "
+                        }`}>
+                        <div className='flex justify-center'>
+                            <TbXboxX className='text-red-600 text-3xl   ' />
+                            <h2 className="text-lg font-bold mb-4 mx-1">Failed</h2>
+                        </div>
+                        <p>The Item was not Deleted</p>
+                    </div>
+                </div>
+            )}
+
+        </div>
+    );
+}
+
+export default Inventory
