@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 import { FaUser, FaTerminal, FaClock } from "react-icons/fa";
 import { useUserItems, useUserItemsTotal } from '@/app/componets/zustand/items';
 import { useUserCategories, useUserCategoriesTotal } from '@/app/componets/zustand/categories';
-import { useUserAccountName, useUserID } from '@/app/componets/zustand/profile';
+import { useUserAccountName, useUserID, useUserName } from '@/app/componets/zustand/profile';
 import { TbXboxX } from "react-icons/tb";
 import { TiTick } from "react-icons/ti";
 import itemsdata from "@/app/data/items";
@@ -19,6 +19,9 @@ import { useUserTheme } from '@/app/componets/zustand/theme';
 import { CiBarcode } from "react-icons/ci";
 import { CgCommunity } from "react-icons/cg";
 import { FaBan, FaHashtag } from "react-icons/fa";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
+
 
 
 const Inventory = () => {
@@ -31,11 +34,14 @@ const Inventory = () => {
     const itemsTotal = useUserItemsTotal((state) => state.userItemsTotal)
     const theme = useUserTheme((state) => state.userTheme)
     const userAccountName = useUserAccountName((state) => state.userAccountName)
-
+    const bizName = useUserName((state) => state.userName)
 
 
     /// for input N/A or number in stock 
     const [stockType, setStockType] = useState("number");
+
+    /// for edit  and stock
+    const [oldItem, setOldItem] = useState({});
 
     ///General variables
     const [searchQuery, setSearchQuery] = useState("");
@@ -79,6 +85,7 @@ const Inventory = () => {
         setItemCode('')
         setItemUnit('')
         setItemCategory('')
+
         setItemModal(false)
     }
     const catModalFun = () => {
@@ -89,6 +96,23 @@ const Inventory = () => {
     const itemModalFunBtn = () => setItemModal(true)
     const catModalFunBtn = () => setCatModal(true);
 
+
+    //// Stock
+
+    const [itemModalStock, setItemModalStock] = useState(false)
+
+    const itemModalFunStock = () => {
+        setItemName('')
+        setItemPrice('')
+        setItemStock('')
+        setItemCode('')
+        setItemUnit('')
+        setItemCategory('')
+        setItemModalStock(false)
+
+    }
+
+    const itemModalFunBtnStock = () => setItemModalStock(true)
 
     /// Edit
     const [itemModalEdit, setItemModalEdit] = useState(false)
@@ -102,6 +126,7 @@ const Inventory = () => {
         setItemUnit('')
         setItemCategory('')
         setItemModalEdit(false)
+
     }
     const catModalFunEdit = () => {
         setCatName('')
@@ -322,7 +347,7 @@ const Inventory = () => {
         }
     };
 
-    const [oldItem, setOldItem] = useState({});
+
 
     const [itemEditID, setItemEditId] = useState()
 
@@ -350,6 +375,35 @@ const Inventory = () => {
         setItemUnit(unit);
         setItemCategory(category);
     };
+
+    /// stock
+
+    const itemStocksetID = (id, jina, stock, price, category, unit, code) => {
+
+        itemModalFunBtnStock();
+
+        setItemEditId(id);
+
+        // store old values CLEANLY
+        setOldItem({
+            Name: jina,
+            Price: price,
+            Stock: stock,
+            Category: category,
+            Unit: unit,
+            Code: code,
+        });
+
+        // store new values for editing
+        setItemName(jina);
+        setItemPrice(price);
+        setItemStock(stock);
+        setItemCode(code);
+        setItemUnit(unit);
+        setItemCategory(category);
+    };
+
+
 
     const [changeDetails, setChangeDetails] = useState([]);
 
@@ -411,11 +465,13 @@ const Inventory = () => {
             });
 
             itemModalFunEdit();
+            itemModalFunStock();
             editItemsuccessFun();
 
         } catch (error) {
             console.log("did not edit item", error);
             itemModalFunEdit();
+            itemModalFunStock();
             editItemFailFun();
         }
     };
@@ -427,7 +483,7 @@ const Inventory = () => {
     };
 
     // Download the currently visible items as CSV
-    const handleDownload = () => {
+    const handleDownloadExcel = () => {
         // 1. Filter Items
         const visibleItems = sortedItems.filter(item =>
             item.Name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -438,14 +494,19 @@ const Inventory = () => {
             return;
         }
 
-        // 2. Prepare Data
-        // ***CHANGED: Using COMMA (,) as the universal delimiter for better compatibility***
         const delimiter = ",";
 
-        // CSV headers
+        // 🔹 Title rows
+        const titleRow = [`Business Name: ${bizName || "N/A"}`];
+        const categoryRow = [
+            `Category: ${activeCategory && activeCategory !== "All" ? activeCategory : "All Items"}`
+        ];
+        const emptyRow = [];
+
+        // 🔹 Table headers
         const headers = ["#", "Name", "Category", "Stock", "Price", "Unit", "Code"];
 
-        // Map rows with correct properties
+        // 🔹 Data rows
         const rows = visibleItems.map((item, index) => [
             index + 1,
             item.Name || "",
@@ -456,32 +517,95 @@ const Inventory = () => {
             item.Code || ""
         ]);
 
-        // Combine headers and rows, joining by the delimiter
-        const csvArray = [headers, ...rows];
-        const csvString = csvArray.map(e => e.join(delimiter)).join("\n");
+        // 🔹 Combine everything
+        const csvArray = [
+            titleRow,
+            categoryRow,
+            emptyRow,
+            headers,
+            ...rows
+        ];
 
-        // 3. Create a BLOB object for reliable download
-        // Include the Byte Order Mark (BOM) for correct UTF-8 display
+        const csvString = csvArray.map(row => row.join(delimiter)).join("\n");
+
+        // 3. Create Blob
         const BOM = "\ufeff";
-        const blob = new Blob([BOM + csvString], { type: 'text/csv;charset=utf-8;' });
+        const blob = new Blob([BOM + csvString], {
+            type: "text/csv;charset=utf-8;"
+        });
 
-        // Create an object URL from the Blob
         const url = URL.createObjectURL(blob);
 
-        // 4. Trigger Download
+        // 4. Download
         const link = document.createElement("a");
-        link.setAttribute("href", url);
-        link.setAttribute("download", "items_inventory.csv");
+        link.href = url;
+        link.download = "items_inventory.csv";
 
-        // Trigger the download
         document.body.appendChild(link);
         link.click();
 
-        // Clean up: Release the object URL and remove the link
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
     };
 
+    const handleDownloadPDF = () => {
+        const visibleItems = sortedItems.filter(item =>
+            item.Name.toLowerCase().includes(searchQuery.toLowerCase())
+        );
+
+        if (visibleItems.length === 0) {
+            alert("No items to download");
+            return;
+        }
+
+        const doc = new jsPDF();
+
+        // Title
+        doc.setFontSize(14);
+        doc.text(`Business Name: ${bizName || "N/A"}`, 14, 15);
+
+        doc.setFontSize(11);
+        doc.text(
+            `Category: ${activeCategory && activeCategory !== "All" ? activeCategory : "All Items"
+            }`,
+            14,
+            23
+        );
+
+        const tableColumn = ["#", "Name", "Category", "Stock", "Price", "Unit", "Code"];
+
+        const tableRows = visibleItems.map((item, index) => [
+            index + 1,
+            item.Name || "",
+            item.Category || "",
+            item.Stock || "",
+            item.Price || "",
+            item.Unit || "",
+            item.Code || ""
+        ]);
+
+        // ✅ THIS IS THE ONLY VALID CALL
+        autoTable(doc, {
+            head: [tableColumn],
+            body: tableRows,
+            startY: 30,
+
+            // 🔽 THESE are the important lines
+            styles: {
+                fontSize: 7,        // smaller text
+                cellPadding: 1.3   // tighter rows
+            },
+
+            headStyles: {
+                fillColor: [41, 128, 185],
+                fontSize: 8
+            },
+
+            margin: { top: 10, left: 10, right: 10 },
+        });
+
+        doc.save("items_inventory.pdf");
+    };
 
 
     //// Auto Categories Modal
@@ -616,6 +740,9 @@ const Inventory = () => {
             : valueA < valueB ? 1 : -1;
     });
 
+    //// select pdf or excel
+    const [open, setOpen] = useState(false);
+
 
     return (
         <div className={`min-h-screen flex flex-col 
@@ -697,19 +824,54 @@ const Inventory = () => {
                             <button
                                 className={`text-sm px-4 sm:py-2 py-1 sm:mx-10 rounded-lg ${theme === "Dark"
                                     ? "text-white bg-green-800 hover:bg-green-600"
-                                    : "bg-green-600 text-white hover:bg-green-800"}`}
+                                    : "bg-green-600 text-white hover:bg-green-800"
+                                    }`}
                                 onClick={itemModalFunBtn}
                             >
                                 + Add Item
                             </button>
-                            <button
-                                className={`text-sm px-4 sm:py-2 py-1 rounded-lg ${theme === "Dark"
-                                    ? "text-white bg-blue-800 hover:bg-blue-600"
-                                    : "bg-blue-600 text-white hover:bg-blue-800"}`}
-                                onClick={handleDownload}
-                            >
-                                Download CSV
-                            </button>
+
+                            {/* Download Dropdown */}
+                            <div className="relative">
+                                <button
+                                    onClick={() => setOpen((prev) => !prev)}
+                                    className={`text-sm px-4 sm:py-2 py-1 rounded-lg ${theme === "Dark"
+                                        ? "text-white bg-blue-800 hover:bg-blue-600"
+                                        : "bg-blue-600 text-white hover:bg-blue-800"
+                                        }`}
+                                >
+                                    Download ▾
+                                </button>
+
+                                {open && (
+                                    <div
+                                        className={`absolute mt-1 w-32 rounded-lg shadow z-10 ${theme === "Dark"
+                                            ? "bg-slate-800 text-white"
+                                            : "bg-white text-black"
+                                            }`}
+                                    >
+                                        <button
+                                            onClick={() => {
+                                                handleDownloadExcel();
+                                                setOpen(false);
+                                            }}
+                                            className="block w-full text-left px-3 py-2 text-sm hover:bg-blue-500 hover:text-white"
+                                        >
+                                            Excel (.xlsx)
+                                        </button>
+
+                                        <button
+                                            onClick={() => {
+                                                handleDownloadPDF();
+                                                setOpen(false);
+                                            }}
+                                            className="block w-full text-left px-3 py-2 text-sm hover:bg-blue-500 hover:text-white"
+                                        >
+                                            PDF (.pdf)
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
                         </div>
 
                         {/* Search Bar */}
@@ -820,6 +982,13 @@ const Inventory = () => {
                                                 <td className={`px-4 text-center py-2 ${theme === "Dark" ? "border-blue-800" : "border-gray-300 border"}`}>{item.Price}</td>
                                                 <td className={`px-4 py-2 text-center ${theme === "Dark" ? "border-blue-800" : "border-gray-300 border"}`}>
                                                     <button
+                                                        className={`py-1 px-3 mx-2 rounded ${theme === "Dark" ? "text-white bg-yellow-800 hover:bg-yellow-600" : "bg-yellow-500 text-white hover:bg-yellow-700"}`}
+                                                        onClick={() => itemStocksetID(item.id, item.Name, item.Stock, item.Price, item.Category, item.Unit, item.Code)}
+                                                    >
+                                                        Adjust Stock
+                                                    </button>
+
+                                                    <button
                                                         className={`py-1 px-3 mx-2 rounded ${theme === "Dark" ? "text-white bg-blue-800 hover:bg-blue-600" : "bg-blue-600 text-white hover:bg-blue-800"}`}
                                                         onClick={() => itemEditsetID(item.id, item.Name, item.Stock, item.Price, item.Category, item.Unit, item.Code)}
                                                     >
@@ -892,6 +1061,28 @@ const Inventory = () => {
 
                                                 {/* Actions */}
                                                 <div className="flex gap-2 justify-end">
+
+                                                    <button
+                                                        className={`px-2.5 py-1 text-sm rounded-md shadow-sm
+                  ${theme === "Dark"
+                                                                ? "bg-blue-500 hover:bg-blue-600 text-white"
+                                                                : "bg-yellow-500 hover:bg-yellow-700 text-white"
+                                                            }
+                `}
+                                                        onClick={() =>
+                                                            itemStocksetID(
+                                                                item.id,
+                                                                item.Name,
+                                                                item.Stock,
+                                                                item.Price,
+                                                                item.Category,
+                                                                item.Unit,
+                                                                item.Code
+                                                            )
+                                                        }
+                                                    >
+                                                        Adjust Stock
+                                                    </button>
                                                     <button
                                                         className={`px-2.5 py-1 text-sm rounded-md shadow-sm
                   ${theme === "Dark"
@@ -940,6 +1131,8 @@ const Inventory = () => {
                             </div>
                         )}
                     </div>
+
+                    
                 </section>
             </div>
 
@@ -1119,6 +1312,115 @@ const Inventory = () => {
                                 Cancel
                             </button>
                         </div>
+                    </div>
+                </div>
+            )}
+
+
+            {/* Items stock*/}
+            {itemModalStock && (
+                <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
+                    <div className={` p-6 rounded-xl shadow w-96 
+                        ${theme === "Dark"
+                            ? " bg-[#171941] "
+                            : " bg-white "
+                        }`
+                    }>
+                        <h2 className="text-lg font-bold mb-4 text-center">Adjust Item Stock </h2>
+
+
+                        <div className="">
+                            <label className="text-sm font-semibold text-gray-700">
+                                Stock Information
+                            </label>
+
+                            <div className="grid grid-cols-4 gap-3">
+
+                                {/* STOCK TYPE */}
+                                <div className="col-span-1 space-y-1">
+                                    <label className="text-xs font-medium text-gray-500">
+                                        Type
+                                    </label>
+
+                                    <div className="relative">
+                                        {/* Dynamic Icon */}
+                                        <div className="absolute left-3 top-1/2 transform -translate-y-1/2 text-black text-sm">
+                                            {stockType === "na" ? <FaBan /> : <FaHashtag />}
+                                        </div>
+
+                                        <select
+                                            className="w-full p-3 border border-gray-300 rounded
+                       focus:outline-none focus:ring-2 focus:ring-[#303133]
+                       pl-9 shadow-md"
+                                            value={stockType}
+                                            onChange={(e) => {
+                                                const value = e.target.value;
+                                                setStockType(value);
+                                                setItemStock(value === "na" ? "N/A" : "");
+                                            }}
+                                        >
+                                            <option value="number">Number</option>
+                                            <option value="na">N/A</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+
+                                {/* STOCK VALUE */}
+                                <div className="col-span-3">
+                                    <label className="text-xs font-medium text-gray-500">
+                                        Stock
+                                    </label>
+
+                                    <div className="relative">
+                                        <input
+                                            type="number"
+                                            disabled={stockType === "na"}
+                                            placeholder={stockType === "na" ? "N/A" : "Enter stock"}
+                                            className={`w-full p-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-[#303133] pl-10 shadow-md
+                                        ${stockType === "na"
+                                                    ? "bg-gray-100 cursor-not-allowed"
+                                                    : ""
+                                                }
+                                    `}
+                                            style={{ color: "#000000" }}
+                                            value={stockType === "na" ? "" : itemStock}
+                                            onChange={(e) => setItemStock(e.target.value)}
+                                        />
+
+                                        <FaBoxOpen className="absolute left-3 top-1/2 transform -translate-y-1/2 text-black text-base" />
+                                    </div>
+                                </div>
+
+                            </div>
+
+
+                        </div>
+
+                        <div className=" flex flex-row justify-evenly">
+                            <button
+                                className={` text-white px-4 py-2 rounded  mt-4 
+                                
+                              ${theme === "Dark"
+                                        ? "bg-green-800  hover:bg-green-600"
+                                        : "bg-green-600  hover:bg-green-800 "
+                                    }`}
+                                onClick={editItem}
+                            >
+                                Edit Stock
+                            </button>
+                            <button
+                                className={` text-white px-4 py-2 rounded mt-4
+                                  ${theme === "Dark"
+                                        ? "bg-red-800  hover:bg-red-600"
+                                        : "bg-red-600  hover:bg-red-800 "
+                                    }`}
+                                onClick={itemModalFunStock}
+                            >
+                                Cancel
+                            </button>
+                        </div>
+
                     </div>
                 </div>
             )}

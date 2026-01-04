@@ -357,7 +357,7 @@ const Ticket = () => {
                                             }`}
                                     >
                                         <p className="text-sm">
-                                        {ticket.CashSale} ~ {new Date(ticket.Date).toLocaleString("en-GB")}
+                                            {ticket.CashSale} ~ {new Date(ticket.Date).toLocaleString("en-GB")}
                                         </p>
 
 
@@ -381,7 +381,7 @@ const Ticket = () => {
                             {!filteredTickets &&
                                 <div>
                                     <div className=" justify-center flex mt-20">
-                                       < FaReceipt className={` text-4xl 
+                                        < FaReceipt className={` text-4xl 
                                        ${theme === "Dark"
                                                 ? " text-white"
                                                 : " text-black "
@@ -614,9 +614,9 @@ const Ticket = () => {
                                         </div>
                                         <div className="flex justify-between">
                                             <div className="text-xs" >
-                                            
+
                                                 <span className="ml-8 text-sm ">
-                                                    Qty : {parseFloat(item.stock).toFixed(0)}  
+                                                    Qty : {parseFloat(item.stock).toFixed(0)}
                                                 </span>
                                             </div>
                                             <div >
@@ -668,10 +668,6 @@ const Ticket = () => {
                                 <span className="text-center w-40 mr-7">{totalQty}</span>
                             </p>
                             <div className="border-t border-dotted border-black/20"></div>
-                            <p className="flex items-center font-bold">
-                               
-                                <span className="text-center w-40 mr-7">{format(totalWeight)}</span>
-                            </p>
                             <div className="border-t border-dotted border-black/20"></div>
                             <div className="border-t border-dotted border-black/20"></div>
 
@@ -732,9 +728,9 @@ const Ticket = () => {
                             </div>
 
 
-                          
+
                             <div className="border-t border-black mb-2"></div>
-                          
+
                         </div>
 
 

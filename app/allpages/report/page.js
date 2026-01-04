@@ -1,13 +1,10 @@
 "use client"
 
-import { useState } from "react";
+import { useState, useMemo  } from "react";
 import items from "@/app/data/items"
 import { TbXboxX } from "react-icons/tb";
 import { TiTick } from "react-icons/ti";
-
 import { FaDollarSign, FaBox, FaTags, FaUsers } from 'react-icons/fa';
-
-
 import {
     Line,
     Pie,
@@ -32,8 +29,6 @@ import { useUserTheme } from "@/app/componets/zustand/theme";
 import { useUserCategoriesTotal } from "@/app/componets/zustand/categories";
 import { useUserItemsTotal } from "@/app/componets/zustand/items";
 
-
-
 ChartJS.register(
     CategoryScale,
     LinearScale,
@@ -45,6 +40,7 @@ ChartJS.register(
     ArcElement,
     BarElement
 );
+import { FaCashRegister, FaShoppingCart, FaBoxOpen, FaChartLine } from "react-icons/fa";
 
 
 const Reports = () => {
@@ -97,6 +93,28 @@ const Reports = () => {
     const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
 
 
+    // ===== TRANSACTIONS & AVERAGES =====
+    const [transactionCount, setTransactionCount] = useState(0);
+    const [averageSaleValue, setAverageSaleValue] = useState(0);
+    const [employeeAvgSale, setEmployeeAvgSale] = useState({});
+    const [employeeTransactions, setEmployeeTransactions] = useState({});
+
+    // ===== SALES PER HOUR (SEPARATE GRAPH) =====
+    const [dataSalesPerHour, setDataSalesPerHour] = useState({
+        labels: Array.from({ length: 24 }, (_, i) =>
+            i.toString().padStart(2, "0")
+        ),
+        datasets: [
+            {
+                label: "Sales per Hour",
+                data: [],
+                borderColor: "#8884d8",
+                backgroundColor: "rgba(136, 132, 216, 0.5)",
+            },
+        ],
+    });
+
+
     //// Initiate graphs 
     const [dataSalesOverTime, setDataSalesOverTime] = useState({
         labels: [],
@@ -130,9 +148,6 @@ const Reports = () => {
             },
         ],
     });
-
-
-
 
     /// Cart filters 
     const filterByYear = (cart, selectedYear) => {
@@ -179,145 +194,157 @@ const Reports = () => {
         const endOfDay = new Date(selectedDate).setUTCHours(23, 59, 59, 999);
         const filtered = cart.filter((item) => {
             const itemDate = Number(item.Date); // Ensure Date is a number
-            console.log("Item Date:", itemDate, "In Range:", itemDate >= startOfDay && itemDate <= endOfDay);
             return itemDate >= startOfDay && itemDate <= endOfDay;
         });
         return filtered;
     };
 
-
     //// Reports functions
     const calculateAnalytics = (cart) => {
-        // Initialize variables for the sales data
-        let salesOverYear = new Array(12).fill(0); // 12 months of the year
+        let salesOverYear = new Array(12).fill(0);
         let salesOverMonth = new Array(5).fill(0);
         let salesOverWeek = new Array(7).fill(0);
         let salesOverDay = new Array(24).fill(0);
+
+        let salesPerHour = new Array(24).fill(0);
+
         let employeeSales = {};
-        let itemSales = [];
+        let employeeTransactions = {};
+        let employeeAvgSale = {};
+
+        let itemSalesMap = {};
         let categorySales = {};
-        let label = []
 
+        let transactionCount = 0;
+        let totalSalesLocal = 0;
+        let label = [];
 
-        console.log("cart", cart)
-
-        // Iterate through the cart items to calculate each of these metrics
         cart.forEach((item) => {
-
-            if (!item.Date || !item.EmployeeID || !item.Total || !item.Cart) {
-                console.log("Invalid item data:", item); // Log invalid data
-                return; // Skip this item
-            }
-
-            console.log("item", item)
+            if (!item.Date || !item.EmployeeID || !item.Total || !item.Cart) return;
 
             const itemDate = new Date(item.Date);
-            const itemMonth = itemDate.getMonth(); // Get the month (0-11)
-            const itemYear = itemDate.getFullYear();
+            const itemMonth = itemDate.getMonth();
             const itemDay = itemDate.getDate();
             const itemDayOfWeek = itemDate.getDay();
             const itemHour = itemDate.getHours();
 
+            transactionCount += 1;
+            totalSalesLocal += item.Total;
 
-            if (activeTab == "year") {
-                label = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-                salesOverYear[itemMonth] += item.Total
-                setTotalSales(salesOverYear.reduce((acc, curr) => acc + curr, 0))
+            // ===== SALES OVER TIME (ACTIVE TAB) =====
+            switch (activeTab) {
+                case "year":
+                    label = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+                    salesOverYear[itemMonth] += item.Total;
+                    break;
 
-            }
-            else if (activeTab == "month") {
-                label = ["1", "2", "3", "4", "5"]
+                case "month":
+                    label = ["1", "2", "3", "4", "5"];
+                    const weekIndex = Math.floor((itemDay - 1) / 7);
+                    if (weekIndex < 5) salesOverMonth[weekIndex] += item.Total;
+                    break;
 
-                const weekIndex = Math.floor((itemDay - 1) / 7);
-                if (weekIndex < 5) {
-                    salesOverMonth[weekIndex] += item.Total;
-                }
-                setTotalSales(salesOverMonth.reduce((acc, curr) => acc + curr, 0))
+                case "week":
+                    label = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+                    salesOverWeek[itemDayOfWeek] += item.Total;
+                    break;
 
-            }
-            else if (activeTab == "week") {
-                label = ["Mon", "Tue", "Wed", "Thur", "Fri", "Sat", "Sun"]
-                salesOverWeek[itemDayOfWeek] += item.Total;
-                setTotalSales(salesOverWeek.reduce((acc, curr) => acc + curr, 0))
-
-            }
-            else if (activeTab == "day") {
-                label = ["00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23"]
-                salesOverDay[itemHour] += item.Total;
-                setTotalSales(salesOverDay.reduce((acc, curr) => acc + curr, 0))
-            }
-
-            // Employee Sales
-            if (employeeSales[item.EmployeeID]) {
-                employeeSales[item.EmployeeID] += item.Total;
-            } else {
-                employeeSales[item.EmployeeID] = item.Total;
+                case "day":
+                    label = Array.from({ length: 24 }, (_, i) =>
+                        i.toString().padStart(2, "0")
+                    );
+                    salesOverDay[itemHour] += item.Total;
+                    break;
             }
 
+            // ===== SALES PER HOUR (INDEPENDENT) =====
+            salesPerHour[itemHour] += item.Total;
+
+            // ===== EMPLOYEE METRICS =====
+            employeeSales[item.EmployeeID] =
+                (employeeSales[item.EmployeeID] || 0) + item.Total;
+
+            employeeTransactions[item.EmployeeID] =
+                (employeeTransactions[item.EmployeeID] || 0) + 1;
+
+            // ===== ITEMS & CATEGORIES =====
             item.Cart.forEach(product => {
                 const productTotal = product.stock * parseFloat(product.Price);
 
-                const existingProduct = itemSales.find(p => p.name === product.Name);
-                if (existingProduct) {
-                    existingProduct.stock += product.stock;
-                    existingProduct.totalSales += productTotal;
+                if (itemSalesMap[product.Name]) {
+                    itemSalesMap[product.Name].stock += product.stock;
+                    itemSalesMap[product.Name].totalSales += productTotal;
                 } else {
-                    itemSales.push({
+                    itemSalesMap[product.Name] = {
                         name: product.Name,
                         stock: product.stock,
-                        totalSales: productTotal
-                    });
+                        totalSales: productTotal,
+                    };
                 }
 
-                if (categorySales[product.Category]) {
-                    categorySales[product.Category] += productTotal;
-                } else {
-                    categorySales[product.Category] = productTotal;
-                }
+                categorySales[product.Category] =
+                    (categorySales[product.Category] || 0) + productTotal;
             });
-
         });
 
+        // ===== AVERAGES =====
+        Object.keys(employeeSales).forEach(emp => {
+            employeeAvgSale[emp] =
+                employeeSales[emp] / employeeTransactions[emp];
+        });
 
-        // Generate the sales over time data
-        const dataSalesOverTime = {
-            labels: label,
-            datasets: [
-                {
+        const averageSaleValue =
+            transactionCount > 0 ? totalSalesLocal / transactionCount : 0;
+
+        // ===== DATASETS =====
+        return {
+            dataSalesOverTime: {
+                labels: label,
+                datasets: [{
                     label: "Sales",
-                    data: activeTab === "day" ? salesOverDay : activeTab === "week" ? salesOverWeek : activeTab === "month" ? salesOverMonth : salesOverYear,
-                    borderColor: "#8884d8",
-                    backgroundColor: "rgba(136, 132, 216, 0.5)",
-                },
-            ],
-        };
+                    data:
+                        activeTab === "day" ? salesOverDay :
+                            activeTab === "week" ? salesOverWeek :
+                                activeTab === "month" ? salesOverMonth :
+                                    salesOverYear,
+                }],
+            },
 
+            dataSalesPerHour: {
+                labels: Array.from({ length: 24 }, (_, i) =>
+                    i.toString().padStart(2, "0")
+                ),
+                datasets: [{
+                    label: "Sales per Hour",
+                    data: salesPerHour,
+                }],
+            },
 
-        // Generate the employee sales data
-        const dataEmployeeSales = {
-            labels: Object.keys(employeeSales),
-            datasets: [
-                {
+            dataEmployeeSales: {
+                labels: Object.keys(employeeSales),
+                datasets: [{
                     label: "Sales",
                     data: Object.values(employeeSales),
-                    backgroundColor: ["#0088FE", "#00C49F", "#FFBB28", "#FF8042"], // Can randomize this if needed
-                },
-            ],
-        };
+                }],
+            },
 
-        // Generate the category sales data
-        const dataCategories = {
-            labels: Object.keys(categorySales),
-            datasets: [
-                {
+            dataCategories: {
+                labels: Object.keys(categorySales),
+                datasets: [{
                     label: "Sales",
                     data: Object.values(categorySales),
-                    backgroundColor: "#82ca9d",
-                },
-            ],
-        };
+                }],
+            },
 
-        return { dataSalesOverTime, dataEmployeeSales, itemSales, dataCategories };
+            itemSales: Object.values(itemSalesMap),
+
+            // NEW METRICS
+            transactionCount,
+            averageSaleValue,
+            employeeAvgSale,
+            employeeTransactions,
+            totalSalesLocal,
+        };
     };
 
 
@@ -361,11 +388,20 @@ const Reports = () => {
                 setItemSalesArray(analyticsData.itemSales);
                 setDataCategories(analyticsData.dataCategories);
 
+                // NEW
+                setTransactionCount(analyticsData.transactionCount);
+                setAverageSaleValue(analyticsData.averageSaleValue);
+                setEmployeeAvgSale(analyticsData.employeeAvgSale);
+                setEmployeeTransactions(analyticsData.employeeTransactions);
+                setDataSalesPerHour(analyticsData.dataSalesPerHour);
+
+                // Total sales for overview
+                setTotalSales(analyticsData.totalSalesLocal);
+
                 console.log("Sales Over Time:", dataSalesOverTime);
 
                 setDateModal(false);
             } else {
-                console.log("select time")
                 setDateModal(false);
                 timeModalFun()
             }
@@ -380,48 +416,45 @@ const Reports = () => {
         // Close the modal
     };
 
+    /// Overview stats 
 
     const reportData = [
         {
-            label: 'Total Sales', value: totalSales, icon: <FaDollarSign className={`text-black text-3xl
-              ${theme === "Dark"
-                    ? " text-white"
-                    : " text-blue-600 "
-                }`}
-            />,
+            label: 'Total Sales',
+            value: `KES ${totalSales?.toLocaleString() || 0}`,
+            icon: <FaCashRegister className={`text-3xl ${theme === "Dark" ? "text-white" : "text-blue-600"}`} />,
         },
         {
-            label: 'Products', value: itemsTotal, icon: <FaBox className={` text-3xl
-              ${theme === "Dark"
-                    ? " text-white"
-                    : " text-blue-600 "
-                }`}
-            />,
+            label: 'Transactions',
+            value: transactionCount,
+            icon: <FaShoppingCart className={`text-3xl ${theme === "Dark" ? "text-white" : "text-blue-600"}`} />,
         },
         {
-            label: 'Categories', value: categoriesTotal, icon: <FaTags className={` text-3xl
-              ${theme === "Dark"
-                    ? " text-white"
-                    : " text-blue-600 "
-                }`}
-            />,
+            label: 'Average Sale',
+            value: `KES ${averageSaleValue?.toFixed(2) || 0}`,
+            icon: <FaChartLine className={`text-3xl ${theme === "Dark" ? "text-white" : "text-blue-600"}`} />,
         },
         {
-            label: 'Employees', value: employeeTotal, icon: <FaUsers className={` text-4xl
-              ${theme === "Dark"
-                    ? " text-white"
-                    : " text-blue-600 "
-                }`}
-            />,
+            label: 'Products',
+            value: itemsTotal,
+            icon: <FaBoxOpen className={`text-3xl ${theme === "Dark" ? "text-white" : "text-blue-600"}`} />,
+        },
+        {
+            label: 'Categories',
+            value: categoriesTotal,
+            icon: <FaTags className={`text-3xl ${theme === "Dark" ? "text-white" : "text-blue-600"}`} />,
+        },
+        {
+            label: 'Employees',
+            value: employeeTotal,
+            icon: <FaUsers className={`text-3xl ${theme === "Dark" ? "text-white" : "text-blue-600"}`} />,
         },
     ];
-
 
     // Print the items table
     const handlePrint = () => {
         window.print();
     };
-
 
     // Download the items as a CSV file
     const handleDownload = () => {
@@ -441,18 +474,42 @@ const Reports = () => {
     };
 
 
-    // Function to filter items by category
-    function filterItemsByCategory(items, category) {
-        return items.filter(item => item.Categories === category);
+    const [activeGraph, setActiveGraph] = useState("time"); // "time" or "hour"
+    const [activeView, setActiveView] = useState("pie"); // "pie" or "table"
+
+
+    const [open, setOpen] = useState(false);
+    const [openEmp, setOpenEmp] = useState(false);
+    const [openCat, setOpenCat] = useState(false);
+    const [openItem, setOpenItem] = useState(false);
+
+    const [sortConfig, setSortConfig] = useState({ key: null, direction: "asc" });
+
+  // Sorting function
+  const sortedItems = useMemo(() => {
+    if (!sortConfig.key) return itemSalesArray;
+
+    return [...itemSalesArray].sort((a, b) => {
+      let aValue = a[sortConfig.key];
+      let bValue = b[sortConfig.key];
+
+      // Handle strings case-insensitively
+      if (typeof aValue === "string") aValue = aValue.toLowerCase();
+      if (typeof bValue === "string") bValue = bValue.toLowerCase();
+
+      if (aValue < bValue) return sortConfig.direction === "asc" ? -1 : 1;
+      if (aValue > bValue) return sortConfig.direction === "asc" ? 1 : -1;
+      return 0;
+    });
+  }, [itemSalesArray, sortConfig]);
+
+  const handleSort = (key) => {
+    let direction = "asc";
+    if (sortConfig.key === key && sortConfig.direction === "asc") {
+      direction = "desc";
     }
-
-    // Example usage:
-    const canteenItems = filterItemsByCategory(itemSalesArray, "Canteen");
-    const storeItems = filterItemsByCategory(itemSalesArray, "Store");
-
-    console.log(canteenItems);
-    console.log(storeItems);
-
+    setSortConfig({ key, direction });
+  };
 
 
     return (
@@ -469,12 +526,9 @@ const Reports = () => {
 
                 <h3 className="text-lg font-bold mb-4  ">
                     Summary Reports</h3>
-
-
-                <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-4">
-
+                <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 gap-4 mb-4 ">
                     {reportData.map(({ label, value, icon, iconColor }) => (
-                        <div key={label} className={` shadow p-4 rounded-xl flex items-center 
+                        <div key={label} className={` shadow p-5 rounded-xl flex items-center 
                           ${theme === "Dark"
                                 ? " bg-[#132962]"
                                 : " bg-white "
@@ -489,7 +543,7 @@ const Reports = () => {
 
                             <div className="ml-10"  >
                                 <h3 className="text-md font-bold">{label}</h3>
-                                <p className="text-2xl font-bold">{value}</p>
+                                <p className="text-xl font-bold">{value}</p>
                             </div>
 
                         </div>
@@ -509,60 +563,191 @@ const Reports = () => {
                 </button>
 
 
-                {/**
-                  <button
-                    className="bg-green-500 text-sm text-white py-2 px-4 rounded shadow hover:bg-green-600 focus:outline-none focus:ring"
-                    onClick={handlePrint}
-                >
-                    Print
-                </button>
-
-                <button
-                    className="bg-blue-500 text-sm text-white py-2 px-4 rounded shadow hover:bg-blue-600 focus:outline-none focus:ring mx-3"
-                    onClick={handleDownload}
-                >
-                    Download
-                </button>
- 
-                    */}
-
-
                 {/* Sales Over Time */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
 
-                    <div className={`col-span-2  shadow p-4 rounded-lg  
-                     ${theme === "Dark"
-                            ? " bg-[#132962]"
-                            : " bg-white "
-                        }`}
-                    >
-                        <h3 className="text-md font-bold mb-4">Sales Over Time</h3>
+                    <div className={`col-span-2 shadow p-4 rounded-lg ${theme === "Dark" ? "bg-[#132962]" : "bg-white"}`}>
 
-                        <div style={{ height: 300 }} className="flex justify-center">
-                            <Line data={dataSalesOverTime} />
+                        {/* Toggle Buttons */}
+                        <div className="flex justify-between mb-4">
+                            <div className="flex gap-2">
+                                <button
+                                    onClick={() => setActiveGraph("time")}
+                                    className={`px-4 py-2 rounded-lg font-semibold ${activeGraph === "time" ? "bg-blue-600 text-white" : "bg-gray-200 text-gray-700"}`}
+                                >
+                                    Sales Over Time
+                                </button>
+                                <button
+                                    onClick={() => setActiveGraph("hour")}
+                                    className={`px-4 py-2 rounded-lg font-semibold ${activeGraph === "hour" ? "bg-blue-600 text-white" : "bg-gray-200 text-gray-700"}`}
+                                >
+                                    Sales Per Hour
+                                </button>
+                            </div>
 
+                            {/* Export buttons (PDF/Excel) */}
+                            <div className="relative">
+                                <button
+                                    onClick={() => setOpen((prev) => !prev)}
+                                    className={`text-sm px-4 sm:py-2 py-1 rounded-lg ${theme === "Dark"
+                                        ? "text-white bg-blue-800 hover:bg-blue-600"
+                                        : "bg-blue-600 text-white hover:bg-blue-800"
+                                        }`}
+                                >
+                                    Download ▾
+                                </button>
+
+                                {open && (
+                                    <div
+                                        className={`absolute mt-1 w-32 rounded-lg shadow z-10 ${theme === "Dark"
+                                            ? "bg-slate-800 text-white"
+                                            : "bg-white text-black"
+                                            }`}
+                                    >
+                                        <button
+                                            onClick={() => {
+
+                                                setOpen(false);
+                                            }}
+                                            className="block w-full text-left px-3 py-2 text-sm hover:bg-blue-500 hover:text-white"
+                                        >
+                                            Excel (.xlsx)
+                                        </button>
+
+                                        <button
+                                            onClick={() => {
+
+                                                setOpen(false);
+                                            }}
+                                            className="block w-full text-left px-3 py-2 text-sm hover:bg-blue-500 hover:text-white"
+                                        >
+                                            PDF (.pdf)
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+
+
+                        </div>
+
+                        {/* Graphs */}
+                        <div className="p-4 rounded-xl shadow">
+                            {activeGraph === "time" && (
+                                <>
+                                    <h3 className="text-md font-bold mb-2">Sales Over Time</h3>
+                                    <Line data={dataSalesOverTime} />
+                                </>
+                            )}
+                            {activeGraph === "hour" && (
+                                <>
+                                    <h3 className="text-md font-bold mb-2">Sales Per Hour</h3>
+                                    <Line data={dataSalesPerHour} />
+                                </>
+                            )}
                         </div>
                     </div>
 
                     {/* Employee Sales */}
-                    <div className={`col-span-1  shadow p-4 rounded-xl h-120 
-                           ${theme === "Dark"
-                            ? " bg-[#132962]"
-                            : " bg-white "
-                        }`}>
-                        <h3 className="text-md font-bold mb-4">Employee Sales</h3>
+                    <div
+                        className={`col-span-1 shadow p-4 rounded-xl h-120 ${theme === "Dark" ? "bg-[#132962]" : "bg-white"}`}
+                    >
+                        {/* Toggle Buttons */}
+                        <div className="flex justify-between mb-4">
+                            <div className="flex gap-2">
+                                <button
+                                    onClick={() => setActiveView("pie")}
+                                    className={`px-4 py-2 rounded-lg font-semibold ${activeView === "pie" ? "bg-blue-600 text-white" : "bg-gray-200 text-gray-700"
+                                        }`}
+                                >
+                                    Employee Sales
+                                </button>
+                                <button
+                                    onClick={() => setActiveView("table")}
+                                    className={`px-4 py-2 rounded-lg font-semibold ${activeView === "table" ? "bg-blue-600 text-white" : "bg-gray-200 text-gray-700"
+                                        }`}
+                                >
+                                    Employee Performance
+                                </button>
+                            </div>
 
-                        <div style={{ height: 300 }}>
-                            <Pie data={dataEmployeeSales} />
+                        </div>
+                        <div className="relative mb-4">
+                            <button
+                                onClick={() => setOpenEmp((prev) => !prev)}
+                                className={`text-sm px-4 sm:py-2 py-1 rounded-lg ${theme === "Dark"
+                                    ? "text-white bg-blue-800 hover:bg-blue-600"
+                                    : "bg-blue-600 text-white hover:bg-blue-800"
+                                    }`}
+                            >
+                                Download ▾
+                            </button>
+
+                            {openEmp && (
+                                <div
+                                    className={`absolute mt-1 w-32 rounded-lg shadow z-10 ${theme === "Dark"
+                                        ? "bg-slate-800 text-white"
+                                        : "bg-white text-black"
+                                        }`}
+                                >
+                                    <button
+                                        onClick={() => {
+
+                                            setOpenEmp(false);
+                                        }}
+                                        className="block w-full text-left px-3 py-2 text-sm hover:bg-blue-500 hover:text-white"
+                                    >
+                                        Excel (.xlsx)
+                                    </button>
+
+                                    <button
+                                        onClick={() => {
+
+                                            setOpenEmp(false);
+                                        }}
+                                        className="block w-full text-left px-3 py-2 text-sm hover:bg-blue-500 hover:text-white"
+                                    >
+                                        PDF (.pdf)
+                                    </button>
+                                </div>
+                            )}
                         </div>
 
+
+                        {/* Conditional Views */}
+                        {activeView === "pie" && (
+                            <div style={{ height: 300 }}>
+                                <h3 className="text-md font-bold mb-4">Employee Sales</h3>
+                                <Pie data={dataEmployeeSales} />
+                            </div>
+                        )}
+
+                        {activeView === "table" && (
+                            <div className="p-4 rounded-xl shadow overflow-x-auto">
+                                <h3 className="font-semibold mb-2">Cashier Performance</h3>
+                                <table className="min-w-full text-sm">
+                                    <thead>
+                                        <tr className="border-b">
+                                            <th className="text-left p-2">Cashier</th>
+                                            <th className="text-left p-2">Transactions</th>
+                                            <th className="text-left p-2">Avg Sale</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {Object.keys(employeeTransactions).map((emp) => (
+                                            <tr key={emp} className="border-b">
+                                                <td className="p-2">{emp}</td>
+                                                <td className="p-2">{employeeTransactions[emp]}</td>
+                                                <td className="p-2">KES {employeeAvgSale[emp]?.toFixed(2)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
                     </div>
                 </div>
 
-
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-
-
 
                     {/* Sales by Categories */}
                     <div className={`shadow p-4 rounded-xl
@@ -571,7 +756,53 @@ const Reports = () => {
                             : " bg-white "
                         }`}
                     >
-                        <h3 className="text-md font-bold mb-4">Sales by Categories</h3>
+                        <div>
+                            <h3 className="text-md mb-4 flex justify-between items-center">
+                                <span className=" font-bold">Sales by Categories</span>
+
+                                {/* Right side: toggle + download */}
+                                <div className="flex items-center gap-2">
+
+                                    {/* Toggle Buttons */}
+
+
+                                    {/* Download Button */}
+                                    <div className="relative">
+                                        <button
+                                            onClick={() => setOpenCat((prev) => !prev)}
+                                            className={`text-sm px-4 sm:py-2 py-1 rounded-lg ${theme === "Dark"
+                                                    ? "text-white bg-blue-800 hover:bg-blue-600"
+                                                    : "bg-blue-600 text-white hover:bg-blue-800"
+                                                }`}
+                                        >
+                                            Download ▾
+                                        </button>
+
+                                        {openCat && (
+                                            <div
+                                                className={`absolute right-0 mt-1 w-32 rounded-lg shadow z-10 ${theme === "Dark" ? "bg-slate-800 text-white" : "bg-white text-black"
+                                                    }`}
+                                            >
+                                                <button
+                                                    onClick={() => setOpenCat(false)}
+                                                    className="block w-full text-left px-3 py-2 text-sm hover:bg-blue-500 hover:text-white"
+                                                >
+                                                    Excel (.xlsx)
+                                                </button>
+                                                <button
+                                                    onClick={() => setOpenCat(false)}
+                                                    className="block w-full text-left px-3 py-2 text-sm hover:bg-blue-500 hover:text-white"
+                                                >
+                                                    PDF (.pdf)
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </h3>
+                        </div>
+
+
                         <Bar data={dataCategories} />
                     </div>
 
@@ -583,86 +814,107 @@ const Reports = () => {
                     >
                         {/* Title and buttons */}
                         <div className="flex items-center justify-between mb-4">
-                            <h3 className="text-md font-bold mb-0">Items in Canteen</h3>
+                            <h3 className="text-md font-bold mb-0">Items Stats</h3>
+                            <div className="relative ">
+                                <button
+                                    onClick={() => setOpenItem((prev) => !prev)}
+                                    className={`text-sm px-4 sm:py-2 py-1 rounded-lg ${theme === "Dark"
+                                        ? "text-white bg-blue-800 hover:bg-blue-600"
+                                        : "bg-blue-600 text-white hover:bg-blue-800"
+                                        }`}
+                                >
+                                    Download ▾
+                                </button>
+
+                                {openItem && (
+                                    <div
+                                        className={`absolute mt-1 w-32 rounded-lg shadow z-10 ${theme === "Dark"
+                                            ? "bg-slate-800 text-white"
+                                            : "bg-white text-black"
+                                            }`}
+                                    >
+                                        <button
+                                            onClick={() => {
+
+                                                setOpenItem(false);
+                                            }}
+                                            className="block w-full text-left px-3 py-2 text-sm hover:bg-blue-500 hover:text-white"
+                                        >
+                                            Excel (.xlsx)
+                                        </button>
+
+                                        <button
+                                            onClick={() => {
+
+                                                setOpenItem(false);
+                                            }}
+                                            className="block w-full text-left px-3 py-2 text-sm hover:bg-blue-500 hover:text-white"
+                                        >
+                                            PDF (.pdf)
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+
                         </div>
+ <div className="overflow-x-auto">
+      <table className="w-full border-collapse">
+        <thead className={`${theme === "Dark" ? "bg-blue-800" : "bg-blue-600 text-white"}`}>
+          <tr>
+            <th
+              className={`border px-4 py-1 text-md ${theme === "Dark" ? "border-blue-800" : "border-gray-300"}`}
+            >
+              #
+            </th>
+            <th
+              className={`border px-2 py-1 text-md cursor-pointer ${theme === "Dark" ? "border-blue-800" : "border-gray-300"}`}
+              onClick={() => handleSort("name")}
+            >
+              Item {sortConfig.key === "name" && (sortConfig.direction === "asc" ? "↑" : "↓")}
+            </th>
+            <th
+              className={`border px-2 py-1 text-md cursor-pointer ${theme === "Dark" ? "border-blue-800" : "border-gray-300"}`}
+              onClick={() => handleSort("stock")}
+            >
+              Quantity {sortConfig.key === "stock" && (sortConfig.direction === "asc" ? "↑" : "↓")}
+            </th>
+            <th
+              className={`border px-2 py-1 text-md cursor-pointer ${theme === "Dark" ? "border-blue-800" : "border-gray-300"}`}
+              onClick={() => handleSort("totalSales")}
+            >
+              Sales (KES) {sortConfig.key === "totalSales" && (sortConfig.direction === "asc" ? "↑" : "↓")}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {sortedItems.map((item, index) => (
+            <tr
+              key={index}
+              className={`text-sm ${theme === "Dark" ? "hover:bg-blue-100 hover:text-black" : "bg-white border hover:bg-blue-100"}`}
+            >
+              <td className={`px-4 text-center py-2 ${theme === "Dark" ? "border-blue-800" : "border-gray-300 border"}`}>{index + 1}</td>
+              <td className={`p-2 text-center text-sm ${theme === "Dark" ? "border-blue-800" : "border-gray-300 border"}`}>
+                {item.name || "N/A"}
+              </td>
+              <td className={`p-2 text-center text-sm ${theme === "Dark" ? "border-blue-800" : "border-gray-300 border"}`}>
+                {item.stock || 0}
+              </td>
+              <td className={`p-2 text-center text-sm ${theme === "Dark" ? "border-blue-800" : "border-gray-300 border"}`}>
+                {(item.totalSales || 0).toFixed(2)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
 
-                        {/* Table (unchanged, using original itemSalesArray) */}
-                        <table className="w-full border-collapse">
-                            <thead
-                                className={`top-0 ${theme === "Dark" ? "bg-blue-800" : "bg-blue-600 text-white"}`}
-                            >
-                                <tr>
-                                    <th
-                                        className={`border px-4 py-1 text-md ${theme === "Dark" ? "border-blue-800" : "border-gray-300"
-                                            }`}
-                                    >
-                                        #
-                                    </th>
-                                    <th
-                                        className={`border p-2 text-md ${theme === "Dark" ? "border-blue-800" : "border-gray-300"
-                                            }`}
-                                    >
-                                        Item
-                                    </th>
-                                    <th
-                                        className={`border p-2 text-md ${theme === "Dark" ? "border-blue-800" : "border-gray-300"
-                                            }`}
-                                    >
-                                        Quantity
-                                    </th>
-                                    <th
-                                        className={`border p-2 text-md ${theme === "Dark" ? "border-blue-800" : "border-gray-300"
-                                            }`}
-                                    >
-                                        Sales
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {itemSalesArray.map((item, index) => (
-                                    <tr
-                                        key={index}
-                                        className={`text-sm ${theme === "Dark" ? "hover:bg-blue-100 hover:text-black" : "bg-white border hover:bg-blue-100"
-                                            }`}
-                                    >
-                                        <td
-                                            className={`px-4 text-center py-2 ${theme === "Dark" ? "border-blue-800" : "border-gray-300 border"
-                                                }`}
-                                        >
-                                            {index + 1}
-                                        </td>
-                                        <td
-                                            className={`p-2 text-center text-sm ${theme === "Dark" ? "border-blue-800" : "border-gray-300 border"
-                                                }`}
-                                        >
-                                            {item.name || "N/A"}
-                                        </td>
-                                        <td
-                                            className={`p-2 text-center text-sm ${theme === "Dark" ? "border-blue-800" : "border-gray-300 border"
-                                                }`}
-                                        >
-                                            {item.stock || 0}
-                                        </td>
-                                        <td
-                                            className={`p-2 text-center text-sm ${theme === "Dark" ? "border-blue-800" : "border-gray-300 border"
-                                                }`}
-                                        >
-                                            {item.totalSales}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
                     </div>
-
-
                 </div>
             </section>
 
 
             {/**Date Modal */}
             {dateModal && (
-
                 <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">
                     <div className={` p-6 rounded-xl shadow w-96 
                         ${theme === "Dark"
@@ -819,8 +1071,6 @@ const Reports = () => {
                     </div>
                 </div>
             )}
-
-
 
             {timeModal && (
                 <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-80">

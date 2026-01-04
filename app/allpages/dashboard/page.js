@@ -630,23 +630,31 @@ const Dashboard = () => {
 
               {filteredItems && (
                 <div className="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 gap-2 overflow-y-auto">
-                  {sortedItems.map((item, index) => (
-                    <button
-                      key={index}
-                      className={`p-3 md:p-5 shadow rounded-lg text-xs md:text-sm
-              ${theme === "Dark"
-                          ? "text-white bg-[#132962] hover:bg-blue-800"
-                          : "bg-green-600 text-white hover:bg-green-400"
-                        }`}
-                      onClick={() => addToCart(item)}
-                    >
-                      <p>{item.Name}</p>
-                      <p>Ksh {item.Price} /=</p>
-                      <p>Stock: {item.Stock}</p>
-                    </button>
-                  ))}
+                  {sortedItems.map((item, index) => {
+                    const outOfStock = item.Stock == 0;
+
+                    return (
+                      <button
+                        key={index}
+                        className={`p-3 md:p-5 shadow rounded-lg text-xs md:text-sm
+            ${outOfStock
+                            ? "bg-red-600 text-white cursor-not-allowed"
+                            : theme === "Dark"
+                              ? "text-white bg-[#132962] hover:bg-blue-800"
+                              : "bg-green-600 text-white hover:bg-green-400"
+                          }`}
+                        onClick={() => !outOfStock && addToCart(item)}
+                        disabled={outOfStock}
+                      >
+                        <p>{item.Name}</p>
+                        <p>Ksh {item.Price} /=</p>
+                        <p>Stock: {item.Stock}</p>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
+
 
               {!filteredItems && (
                 <div>
@@ -1097,7 +1105,7 @@ const Dashboard = () => {
                 />
               </div>
               <div className="border-t border-black mb-2"></div>
-              <p className="font-semibold">CU INV: 00000000000000000</p>
+         
             </div>
             <div className="text-xs text-center font-semibold">
               <p >Thank You......Come Again.</p>
